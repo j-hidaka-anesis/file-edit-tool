@@ -96,6 +96,21 @@
     /* カスタムスクロールバー非表示 */
     .hide-scrollbar::-webkit-scrollbar { display: none; }
     .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* PDF編成：ドラッグ中のページ（移動先の位置に薄く表示される） */
+    .org-card.dragging { opacity: 0.35; }
+
+    /* PDF編成：ツールバーのボタン */
+    .org-tool-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 10px;
+      font-size: 12px; font-weight: 700; color: #475569;
+      background: #fff; border: 1px solid #e2e8f0;
+      transition: background-color .15s, color .15s, border-color .15s;
+    }
+    .org-tool-btn:hover { background: #ecfeff; color: #0e7490; border-color: #a5f3fc; }
+    .org-tool-btn.org-tool-danger:hover { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+    .org-tool-btn:disabled { opacity: .4; pointer-events: none; }
   </style>
 </head>
 <body class="bg-slate-50 font-sans text-slate-800 h-screen flex flex-col overflow-hidden">
@@ -105,6 +120,24 @@
     <div class="bg-white p-8 rounded-3xl shadow-2xl flex flex-col items-center pointer-events-none transform transition-transform scale-100 animate-in zoom-in-95 duration-200">
       <i data-lucide="file-up" class="w-16 h-16 text-indigo-500 mb-4 animate-bounce"></i>
       <p class="text-2xl font-bold text-slate-800 tracking-tight">ファイルをここにドロップ</p>
+    </div>
+  </div>
+
+  <!-- ==================== PDF編成：拡大表示 ==================== -->
+  <div id="organizer-preview" class="fixed inset-0 z-50 hidden flex-col bg-slate-950/85 backdrop-blur-sm">
+    <div class="flex items-center justify-between gap-4 px-6 py-4 text-white shrink-0">
+      <p id="organizer-preview-info" class="text-sm font-bold truncate"></p>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="organizer-preview-rotl" class="p-2.5 rounded-full hover:bg-white/15 transition-colors" title="左に90°回転"><i data-lucide="rotate-ccw" class="w-5 h-5"></i></button>
+        <button id="organizer-preview-rotr" class="p-2.5 rounded-full hover:bg-white/15 transition-colors" title="右に90°回転"><i data-lucide="rotate-cw" class="w-5 h-5"></i></button>
+        <div class="w-px h-6 bg-white/20 mx-1"></div>
+        <button id="organizer-preview-close" class="p-2.5 rounded-full hover:bg-white/15 transition-colors" title="閉じる（Esc）"><i data-lucide="x" class="w-6 h-6"></i></button>
+      </div>
+    </div>
+    <div class="flex-1 min-h-0 relative px-20 pb-8">
+      <button id="organizer-preview-prev" class="absolute left-4 top-1/2 -translate-y-1/2 p-3 rounded-full bg-white/10 hover:bg-white/25 text-white transition-colors disabled:opacity-20 disabled:pointer-events-none" title="前のページ（←）"><i data-lucide="chevron-left" class="w-7 h-7"></i></button>
+      <div id="organizer-preview-stage" class="w-full h-full flex items-center justify-center"></div>
+      <button id="organizer-preview-next" class="absolute right-4 top-1/2 -translate-y-1/2 p-3 rounded-full bg-white/10 hover:bg-white/25 text-white transition-colors disabled:opacity-20 disabled:pointer-events-none" title="次のページ（→）"><i data-lucide="chevron-right" class="w-7 h-7"></i></button>
     </div>
   </div>
 
@@ -134,6 +167,9 @@
       <button id="tab-extractor" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200 text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 whitespace-nowrap">
         <div class="flex items-center gap-2"><i data-lucide="images" class="w-4 h-4"></i> PDF画像抽出</div>
       </button>
+      <button id="tab-organizer" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200 text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 whitespace-nowrap">
+        <div class="flex items-center gap-2"><i data-lucide="layout-grid" class="w-4 h-4"></i> PDF編成</div>
+      </button>
       <button id="tab-converter" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200 text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 whitespace-nowrap">
         <div class="flex items-center gap-2"><i data-lucide="image" class="w-4 h-4"></i> HEIC→JPG変換</div>
       </button>
@@ -153,7 +189,7 @@
           <span class="hidden sm:inline">PDF保存</span>
         </button>
       </div>
-      <span class="absolute -bottom-2 -right-4 text-[10px] font-bold text-slate-300 pointer-events-none">Ver.3.0</span>
+      <span class="absolute -bottom-2 -right-4 text-[10px] font-bold text-slate-300 pointer-events-none">Ver.4</span>
     </div>
   </header>
 
@@ -205,6 +241,17 @@
                 <i data-lucide="images" class="w-14 h-14"></i>
               </div>
               <h3 class="text-2xl font-bold text-slate-800 whitespace-nowrap group-hover:text-amber-700 transition-colors tracking-tight">PDF画像抽出</h3>
+            </div>
+          </button>
+
+          <!-- PDF編成カード -->
+          <button onclick="switchTab('organizer')" class="group relative bg-white rounded-3xl shadow-sm hover:shadow-2xl transition-all duration-300 p-8 sm:p-10 flex flex-col items-center text-center border border-slate-200 hover:border-cyan-300 overflow-hidden w-full md:w-[calc((100%-2rem)/2)] lg:w-[calc((100%-4rem)/3)] min-h-[300px] justify-center hover:-translate-y-1">
+            <div class="absolute inset-0 bg-gradient-to-br from-cyan-50/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
+            <div class="relative z-10 flex flex-col items-center">
+              <div class="w-28 h-28 bg-cyan-100 text-cyan-600 rounded-[1.75rem] flex items-center justify-center mb-7 group-hover:scale-110 transition-transform shadow-inner">
+                <i data-lucide="layout-grid" class="w-14 h-14"></i>
+              </div>
+              <h3 class="text-2xl font-bold text-slate-800 whitespace-nowrap group-hover:text-cyan-700 transition-colors tracking-tight">PDF編成</h3>
             </div>
           </button>
 
@@ -474,6 +521,114 @@
               <!-- JSで動的にリストが生成されます -->
             </ul>
             <div class="p-3 bg-slate-50 text-center shrink-0">
+              <p class="text-[11px] font-medium text-slate-400 flex items-center justify-center gap-1.5">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                処理はすべてお使いのブラウザ内で行われます。外部サーバーにファイルが送信されることはありません。
+              </p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- ------------------ PDF編成ビュー (Organizer) ------------------ -->
+    <div id="view-organizer" class="absolute inset-0 bg-slate-50 overflow-y-auto hidden">
+      <!-- カード内のボタン用アイコン（起動時に一度だけSVG化し、JSで使い回す） -->
+      <div id="organizer-icon-templates" class="hidden">
+        <span data-icon="zoom"><i data-lucide="zoom-in" class="w-4 h-4"></i></span>
+        <span data-icon="rotl"><i data-lucide="rotate-ccw" class="w-4 h-4"></i></span>
+        <span data-icon="rotr"><i data-lucide="rotate-cw" class="w-4 h-4"></i></span>
+        <span data-icon="copy"><i data-lucide="copy" class="w-4 h-4"></i></span>
+        <span data-icon="blank"><i data-lucide="file-plus" class="w-4 h-4"></i></span>
+        <span data-icon="trash"><i data-lucide="trash-2" class="w-4 h-4"></i></span>
+        <span data-icon="check"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>
+      </div>
+
+      <div class="p-4 sm:px-8 sm:py-4">
+        <div class="max-w-[1600px] mx-auto space-y-6 pb-12">
+
+          <div class="text-center space-y-3">
+            <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight">PDFのページを編成</h2>
+            <p class="text-slate-500 font-medium">ページの並べ替え・回転・削除・複製・白紙ページの追加ができます。複数のPDFを読み込んで1つにまとめることもできます。</p>
+          </div>
+
+          <div id="organizer-success-alert" class="hidden bg-emerald-50 text-emerald-700 p-4 rounded-2xl flex items-start gap-3 border border-emerald-200 shadow-sm">
+            <i data-lucide="check-circle-2" class="flex-shrink-0 mt-0.5 w-5 h-5 text-emerald-500"></i>
+            <p class="text-sm font-semibold">編成したPDFを保存しました（ダウンロードが開始されました）。</p>
+          </div>
+
+          <div id="organizer-drop-zone" class="relative border-2 border-dashed border-slate-300 bg-white hover:border-cyan-400 hover:bg-cyan-50/30 rounded-3xl p-10 sm:p-16 text-center cursor-pointer shadow-sm group transition-all duration-300 ease-out overflow-hidden mx-auto w-full">
+            <div class="absolute inset-0 bg-gradient-to-b from-transparent to-slate-50/50 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+            <input type="file" id="organizer-file-input" multiple accept="application/pdf" class="hidden" />
+            <div class="relative z-10 flex flex-col items-center justify-center space-y-5 pointer-events-none">
+              <div id="organizer-drop-zone-icon" class="p-6 rounded-3xl bg-slate-100 text-slate-400 group-hover:bg-cyan-100 group-hover:text-cyan-600 transition-all duration-300 shadow-inner group-hover:scale-110 group-hover:-translate-y-1">
+                <i data-lucide="layout-grid" class="w-12 h-12"></i>
+              </div>
+              <div class="space-y-1 text-center">
+                <p id="organizer-drop-zone-title" class="text-xl font-bold text-slate-700 group-hover:text-cyan-700 transition-colors">編成するPDFを選択</p>
+                <p class="text-sm font-medium text-slate-400">または、ここにファイルをドラッグ＆ドロップ（複数可）</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- overflow-clip: 角丸の切り抜きを保ちつつ、ツールバーのsticky（スクロール追従）を効かせるため -->
+          <div id="organizer-work-area" class="hidden bg-white rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-slate-200/60 overflow-clip flex flex-col">
+            <div class="sticky top-0 z-20 border-b border-slate-100 bg-white/95 backdrop-blur-md rounded-t-3xl">
+              <div class="p-4 sm:px-5 grid grid-cols-1 sm:grid-cols-3 items-center gap-4">
+                <div class="flex flex-wrap items-center gap-3 justify-self-center sm:justify-self-start">
+                  <h2 class="font-bold text-slate-700 flex items-center gap-2">
+                    ページ
+                    <span id="organizer-page-count" class="bg-cyan-50 text-cyan-700 text-xs px-2.5 py-1 rounded-full font-bold">0</span>
+                  </h2>
+                  <div class="flex flex-col items-center gap-1">
+                    <span class="text-[10px] font-bold text-slate-400 leading-none">プレビューサイズ</span>
+                    <div class="flex items-center bg-slate-100 rounded-lg p-0.5">
+                      <button data-org-size="large" class="organizer-size-btn px-2.5 py-1 rounded-md text-xs font-bold transition-colors">大</button>
+                      <button data-org-size="medium" class="organizer-size-btn px-2.5 py-1 rounded-md text-xs font-bold transition-colors">中</button>
+                      <button data-org-size="small" class="organizer-size-btn px-2.5 py-1 rounded-md text-xs font-bold transition-colors">小</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="flex justify-center justify-self-center w-full">
+                  <button id="organizer-save-btn" disabled class="text-lg py-3 px-8 w-full max-w-[380px] rounded-2xl text-white font-bold flex items-center justify-center gap-2 transition-all shadow-sm bg-slate-300 cursor-not-allowed">
+                    <i data-lucide="download" id="organizer-save-icon" class="w-5 h-5"></i>
+                    <div id="organizer-save-spinner" class="hidden w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <span id="organizer-save-label">PDFを保存</span>
+                  </button>
+                </div>
+                <div class="flex items-center gap-2 justify-center sm:justify-end justify-self-center sm:justify-self-end w-full">
+                  <button id="organizer-add-btn" class="text-sm text-cyan-700 bg-cyan-50 hover:bg-cyan-100 px-3 py-1.5 rounded-lg font-bold transition-colors flex items-center gap-1.5 disabled:opacity-40">
+                    <i data-lucide="plus" class="w-4 h-4"></i> PDFを追加
+                  </button>
+                  <button id="organizer-clear-all-btn" class="text-sm text-red-500 hover:text-red-700 hover:bg-red-50 px-3 py-1.5 rounded-lg font-bold transition-colors shrink-0">
+                    すべてクリア
+                  </button>
+                </div>
+              </div>
+              <!-- 操作ツールバー -->
+              <div class="px-4 sm:px-5 pb-3 flex flex-wrap items-center gap-2">
+                <button id="organizer-select-all-btn" class="org-tool-btn">すべて選択</button>
+                <button id="organizer-clear-sel-btn" class="org-tool-btn">選択解除</button>
+                <span id="organizer-sel-info" class="text-xs font-semibold text-slate-400 mr-1"></span>
+                <div class="w-px h-6 bg-slate-200 mx-1"></div>
+                <button id="organizer-rotl-sel-btn" class="org-tool-btn"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> 選択を左回転</button>
+                <button id="organizer-rotr-sel-btn" class="org-tool-btn"><i data-lucide="rotate-cw" class="w-4 h-4"></i> 選択を右回転</button>
+                <button id="organizer-del-sel-btn" class="org-tool-btn org-tool-danger"><i data-lucide="trash-2" class="w-4 h-4"></i> 選択を削除</button>
+                <div class="w-px h-6 bg-slate-200 mx-1"></div>
+                <button id="organizer-add-blank-btn" class="org-tool-btn"><i data-lucide="file-plus" class="w-4 h-4"></i> 白紙を末尾に追加</button>
+                <button id="organizer-reverse-btn" class="org-tool-btn"><i data-lucide="arrow-up-down" class="w-4 h-4"></i> 逆順にする</button>
+                <div class="w-px h-6 bg-slate-200 mx-1"></div>
+                <button id="organizer-undo-btn" class="org-tool-btn" title="Ctrl+Z"><i data-lucide="undo-2" class="w-4 h-4"></i> 元に戻す</button>
+                <button id="organizer-reset-btn" class="org-tool-btn"><i data-lucide="history" class="w-4 h-4"></i> 最初の状態に戻す</button>
+              </div>
+              <div id="organizer-file-legend" class="hidden px-4 sm:px-5 pb-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-semibold text-slate-500"></div>
+            </div>
+
+            <ul id="organizer-grid" class="grid gap-5 p-6 bg-slate-50/50 border-b border-slate-100"></ul>
+
+            <div class="p-3 bg-slate-50 text-center shrink-0 space-y-1">
+              <p class="text-[11px] font-medium text-slate-400">ページをクリックで選択（Shift+クリックで範囲選択）、ドラッグで移動、ダブルクリックで拡大表示。選択したページはまとめて移動できます。</p>
               <p class="text-[11px] font-medium text-slate-400 flex items-center justify-center gap-1.5">
                 <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
                 処理はすべてお使いのブラウザ内で行われます。外部サーバーにファイルが送信されることはありません。
@@ -831,6 +986,7 @@
     const tabCompressorBtn = document.getElementById('tab-compressor');
     const tabConverterBtn = document.getElementById('tab-converter');
     const tabExtractorBtn = document.getElementById('tab-extractor');
+    const tabOrganizerBtn = document.getElementById('tab-organizer');
 
     const viewHome = document.getElementById('view-home');
     const viewEditor = document.getElementById('view-editor');
@@ -838,6 +994,7 @@
     const viewCompressor = document.getElementById('view-compressor');
     const viewConverter = document.getElementById('view-converter');
     const viewExtractor = document.getElementById('view-extractor');
+    const viewOrganizer = document.getElementById('view-organizer');
 
     const editorActions = document.getElementById('editor-actions');
 
@@ -853,8 +1010,9 @@
       tabCompressorBtn.className = tab === 'compressor' ? activeClass : inactiveClass;
       tabConverterBtn.className = tab === 'converter' ? activeClass : inactiveClass;
       tabExtractorBtn.className = tab === 'extractor' ? activeClass : inactiveClass;
+      tabOrganizerBtn.className = tab === 'organizer' ? activeClass : inactiveClass;
 
-      [viewHome, viewEditor, viewMerger, viewCompressor, viewConverter, viewExtractor].forEach(v => {
+      [viewHome, viewEditor, viewMerger, viewCompressor, viewConverter, viewExtractor, viewOrganizer].forEach(v => {
           v.classList.add('hidden');
           v.classList.remove('flex');
       });
@@ -879,6 +1037,7 @@
       else if (tab === 'compressor') viewCompressor.classList.remove('hidden');
       else if (tab === 'converter') viewConverter.classList.remove('hidden');
       else if (tab === 'extractor') viewExtractor.classList.remove('hidden');
+      else if (tab === 'organizer') viewOrganizer.classList.remove('hidden');
     }
 
     tabHomeBtn.addEventListener('click', () => switchTab('home'));
@@ -887,6 +1046,7 @@
     tabCompressorBtn.addEventListener('click', () => switchTab('compressor'));
     tabConverterBtn.addEventListener('click', () => switchTab('converter'));
     tabExtractorBtn.addEventListener('click', () => switchTab('extractor'));
+    tabOrganizerBtn.addEventListener('click', () => switchTab('organizer'));
 
     switchTab('home');
 
@@ -924,7 +1084,7 @@
       addImageLabel: document.getElementById('add-image-label'),
       addImageInput: document.getElementById('add-image-input'),
       addShapeBtn: document.getElementById('add-shape-btn'),
-      
+
       propPanel: document.getElementById('prop-panel'),
       propEmpty: document.getElementById('prop-empty'),
       propDeleteBtn: document.getElementById('prop-delete-btn'),
@@ -975,7 +1135,7 @@
 
     // タブを閉じる・再読み込みする前に、未保存の編集があれば確認を出す
     window.addEventListener('beforeunload', (e) => {
-      if (!hasUnsavedEdits()) return;
+      if (!hasUnsavedEdits() && !organizerHasUnsaved()) return;
       e.preventDefault();
       e.returnValue = '';
     });
@@ -1066,12 +1226,14 @@
         addConverterFiles(files);
       } else if (currentTab === 'extractor') {
         if (!isExtracting) loadExtractorFile(files[0]); // 抽出処理中は受け付けない
+      } else if (currentTab === 'organizer') {
+        addOrganizerFiles(files);
       }
     });
 
     async function renderAllPages() {
       if (!state.pdfDoc) return;
-      els.pdfPagesContainer.innerHTML = ''; 
+      els.pdfPagesContainer.innerHTML = '';
 
       for (let i = 1; i <= state.numPages; i++) {
         const pageWrapper = document.createElement('div');
@@ -1761,7 +1923,17 @@
     });
     applyMergerSize();
 
+    // ページ範囲の入力中にプレビューを更新するための待ち時間タイマー（ファイルごと）
+    const mergerRangeTimers = new Map();
+
     function updateMergerUI() {
+      // 作り直す前に、入力中のページ範囲欄とカーソル位置を覚えておく
+      let focusedRange = null;
+      const activeEl = document.activeElement;
+      if (activeEl && activeEl.classList && activeEl.classList.contains('page-range-input') && mEls.fileList.contains(activeEl)) {
+        focusedRange = { index: activeEl.dataset.index, start: activeEl.selectionStart, end: activeEl.selectionEnd };
+      }
+
       mEls.fileList.innerHTML = '';
       mergerFiles.forEach((fileItem, index) => {
         const activePages = parsePageRange(fileItem.pageRange, fileItem.totalPages).map(p => p + 1);
@@ -1847,20 +2019,36 @@
         li.addEventListener('dragover', handleMergerDragOver);
         li.addEventListener('dragend', handleMergerDragEnd);
         
-        li.querySelector('.page-range-input').addEventListener('change', async (e) => {
-          mergerFiles[index].pageRange = e.target.value;
-          const newActivePages = parsePageRange(e.target.value, mergerFiles[index].totalPages).map(p => p + 1);
-          
-          if (newActivePages.length > 0 && !newActivePages.includes(mergerFiles[index].currentThumbPage)) {
-            mergerFiles[index].currentThumbPage = newActivePages[0];
-            await updateMergerThumb(index);
-          } else {
-            updateMergerUI();
-          }
+        // 入力するたびに値を保存し、入力が0.4秒止まったらプレビューに反映する
+        li.querySelector('.page-range-input').addEventListener('input', (e) => {
+          const targetItem = mergerFiles[index];
+          targetItem.pageRange = e.target.value;
+          clearTimeout(mergerRangeTimers.get(targetItem));
+          mergerRangeTimers.set(targetItem, setTimeout(async () => {
+            mergerRangeTimers.delete(targetItem);
+            const currentIndex = mergerFiles.indexOf(targetItem);
+            if (currentIndex < 0) return; // 待っている間にファイルが削除された場合
+            const newActivePages = parsePageRange(targetItem.pageRange, targetItem.totalPages).map(p => p + 1);
+            if (newActivePages.length > 0 && !newActivePages.includes(targetItem.currentThumbPage)) {
+              targetItem.currentThumbPage = newActivePages[0];
+              await updateMergerThumb(currentIndex);
+            } else {
+              updateMergerUI();
+            }
+          }, 400));
         });
 
         mEls.fileList.appendChild(li);
       });
+
+      // 入力中だったページ範囲欄にカーソルを戻す
+      if (focusedRange) {
+        const input = mEls.fileList.querySelector(`.page-range-input[data-index="${focusedRange.index}"]`);
+        if (input) {
+          input.focus();
+          try { input.setSelectionRange(focusedRange.start, focusedRange.end); } catch (err) {}
+        }
+      }
 
       lucide.createIcons();
 
@@ -2154,9 +2342,10 @@
       for (let part of parts) {
         part = part.trim();
         if (part.includes('-')) {
-          const [startStr, endStr] = part.split('-');
-          const start = Number(startStr);
-          const end = Number(endStr);
+          const [startStr, endStr] = part.split('-').map(s => s.trim());
+          // 「5-」は5ページ目から最後まで、「-5」は1ページ目から5ページ目までとして扱う
+          const start = startStr === '' ? 1 : Number(startStr);
+          const end = endStr === '' ? maxPages : Number(endStr);
           if (!isNaN(start) && !isNaN(end) && start <= end) {
             for (let i = start; i <= end; i++) {
               if (i >= 1 && i <= maxPages) pages.add(i - 1);
@@ -3327,6 +3516,731 @@
 
     extEls.hideSmall.addEventListener('change', updateExtractorUI);
     extEls.clearBtn.addEventListener('click', resetExtractor);
+
+    // ==========================================
+    // PDF編成ツール (Organizer) のロジック
+    // ==========================================
+    // 1ページ = { id, fileIdx, pageIndex(0始まり), blank, rotation(追加の回転 0/90/180/270), w, h(表示上の大きさ pt) }
+    const ORG_COLORS = ['bg-cyan-600', 'bg-rose-500', 'bg-amber-500', 'bg-emerald-600', 'bg-violet-600', 'bg-blue-600', 'bg-pink-500', 'bg-lime-600'];
+    const ORG_SIZE_GRID = {
+      large: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+      medium: 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6',
+      small: 'grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10'
+    };
+    const ORG_THUMB_PX = 720;                    // サムネイルの長辺ピクセル（「大」でもくっきり見える大きさ）
+    const ORG_A4 = { w: 595.28, h: 841.89 };     // 白紙ページの既定サイズ（A4縦）
+
+    const org = {
+      files: [],          // { file, name, pdf(PDF.js) }
+      pages: [],
+      initialPages: [],   // 「最初の状態に戻す」用
+      history: [],        // 「元に戻す」用（ページ一覧のスナップショット）
+      selected: new Set(),
+      lastClickedId: null,
+      thumbCache: new Map(),
+      thumbPending: new Map(),
+      thumbChain: Promise.resolve(),
+      nextId: 1,
+      dragIds: null,
+      savedSnapshot: '[]',
+      isSaving: false,
+      isLoading: false,
+      generation: 0,      // 「すべてクリア」で増やし、古い読み込み・描画結果を捨てる
+      previewIndex: null,
+      previewToken: 0,
+      size: 'large'
+    };
+    try { if (ORG_SIZE_GRID[localStorage.getItem('organizerPreviewSize')]) org.size = localStorage.getItem('organizerPreviewSize'); } catch (e) {}
+
+    const oEls = {
+      dropZone: document.getElementById('organizer-drop-zone'),
+      dropZoneIcon: document.getElementById('organizer-drop-zone-icon'),
+      dropZoneTitle: document.getElementById('organizer-drop-zone-title'),
+      fileInput: document.getElementById('organizer-file-input'),
+      workArea: document.getElementById('organizer-work-area'),
+      successAlert: document.getElementById('organizer-success-alert'),
+      pageCount: document.getElementById('organizer-page-count'),
+      saveBtn: document.getElementById('organizer-save-btn'),
+      saveIcon: document.getElementById('organizer-save-icon'),
+      saveSpinner: document.getElementById('organizer-save-spinner'),
+      saveLabel: document.getElementById('organizer-save-label'),
+      addBtn: document.getElementById('organizer-add-btn'),
+      clearAllBtn: document.getElementById('organizer-clear-all-btn'),
+      selectAllBtn: document.getElementById('organizer-select-all-btn'),
+      clearSelBtn: document.getElementById('organizer-clear-sel-btn'),
+      selInfo: document.getElementById('organizer-sel-info'),
+      rotLSelBtn: document.getElementById('organizer-rotl-sel-btn'),
+      rotRSelBtn: document.getElementById('organizer-rotr-sel-btn'),
+      delSelBtn: document.getElementById('organizer-del-sel-btn'),
+      addBlankBtn: document.getElementById('organizer-add-blank-btn'),
+      reverseBtn: document.getElementById('organizer-reverse-btn'),
+      undoBtn: document.getElementById('organizer-undo-btn'),
+      resetBtn: document.getElementById('organizer-reset-btn'),
+      fileLegend: document.getElementById('organizer-file-legend'),
+      grid: document.getElementById('organizer-grid'),
+      preview: document.getElementById('organizer-preview'),
+      previewInfo: document.getElementById('organizer-preview-info'),
+      previewStage: document.getElementById('organizer-preview-stage'),
+      previewPrev: document.getElementById('organizer-preview-prev'),
+      previewNext: document.getElementById('organizer-preview-next'),
+      previewClose: document.getElementById('organizer-preview-close'),
+      previewRotL: document.getElementById('organizer-preview-rotl'),
+      previewRotR: document.getElementById('organizer-preview-rotr'),
+    };
+
+    // カード用アイコン（起動時にSVG化済みのものを文字列として使い回す）
+    const ORG_ICONS = {};
+    document.querySelectorAll('#organizer-icon-templates [data-icon]').forEach(el => { ORG_ICONS[el.dataset.icon] = el.innerHTML; });
+
+    const orgEsc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const orgThumbKey = (p) => `${p.fileIdx}-${p.pageIndex}`;
+
+    function organizerHasUnsaved() {
+      return org.pages.length > 0 && JSON.stringify(org.pages) !== org.savedSnapshot;
+    }
+
+    function orgPushHistory() {
+      org.history.push(JSON.stringify(org.pages));
+      if (org.history.length > 100) org.history.shift();
+    }
+
+    function orgUndo() {
+      if (org.history.length === 0) return;
+      org.pages = JSON.parse(org.history.pop());
+      const ids = new Set(org.pages.map(p => p.id));
+      [...org.selected].forEach(id => { if (!ids.has(id)) org.selected.delete(id); });
+      orgRender();
+    }
+
+    function orgMakeBlank(ref) {
+      let w = ORG_A4.w, h = ORG_A4.h;
+      if (ref) {
+        w = ref.w; h = ref.h;
+        if (ref.rotation % 180 !== 0) [w, h] = [h, w]; // 隣のページの「見た目の向き」に合わせる
+      }
+      return { id: org.nextId++, fileIdx: null, pageIndex: null, blank: true, rotation: 0, w, h };
+    }
+
+    // ---------- 読み込み ----------
+    async function addOrganizerFiles(fileList) {
+      const files = Array.from(fileList || []).filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+      if (files.length === 0) { alert('PDFファイルを選択してください。'); return; }
+      if (org.isLoading || org.isSaving) return;
+
+      org.isLoading = true;
+      const gen = org.generation;
+      const wasEmpty = org.pages.length === 0 && org.files.length === 0;
+      oEls.dropZoneTitle.textContent = '読み込み中...';
+      oEls.addBtn.disabled = true;
+      const added = [];
+      try {
+        for (const file of files) {
+          try {
+            const pdf = await pdfjsLib.getDocument({
+              data: await file.arrayBuffer(),
+              cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',
+              cMapPacked: true
+            }).promise;
+            if (gen !== org.generation) { pdf.destroy(); return; }
+            const fileIdx = org.files.push({ file, name: file.name, pdf }) - 1;
+            for (let i = 1; i <= pdf.numPages; i++) {
+              const vp = (await pdf.getPage(i)).getViewport({ scale: 1 });
+              added.push({ id: org.nextId++, fileIdx, pageIndex: i - 1, blank: false, rotation: 0, w: vp.width, h: vp.height });
+            }
+          } catch (err) {
+            console.error('PDF読み込みエラー:', err);
+            alert(`「${file.name}」を読み込めませんでした。パスワード付きのPDFか、ファイルが破損している可能性があります。`);
+          }
+        }
+        if (added.length > 0 && gen === org.generation) {
+          if (org.pages.length > 0) orgPushHistory();
+          org.pages = org.pages.concat(added);
+          org.initialPages = org.initialPages.concat(added.map(p => ({ ...p })));
+          if (wasEmpty) org.savedSnapshot = JSON.stringify(org.pages);
+        }
+      } finally {
+        org.isLoading = false;
+        oEls.dropZoneTitle.textContent = '編成するPDFを選択';
+        oEls.addBtn.disabled = false;
+        orgRender();
+      }
+    }
+
+    function orgClear() {
+      org.generation++;
+      org.files.forEach(f => { try { f.pdf.destroy(); } catch (e) {} });
+      org.files = [];
+      org.pages = [];
+      org.initialPages = [];
+      org.history = [];
+      org.selected.clear();
+      org.lastClickedId = null;
+      org.thumbCache = new Map();
+      org.thumbPending = new Map();
+      org.thumbChain = Promise.resolve();
+      org.savedSnapshot = '[]';
+      oEls.successAlert.classList.add('hidden');
+      orgClosePreview();
+      orgRender();
+    }
+
+    // ---------- サムネイル（画面に近づいたページから順に1枚ずつ作る） ----------
+    function orgGetThumb(fileIdx, pageIndex) {
+      const key = `${fileIdx}-${pageIndex}`;
+      if (org.thumbCache.has(key)) return Promise.resolve(org.thumbCache.get(key));
+      const pending = org.thumbPending;
+      if (pending.has(key)) return pending.get(key);
+      const gen = org.generation;
+      const file = org.files[fileIdx];
+      const task = org.thumbChain.then(async () => {
+        if (gen !== org.generation) throw new Error('cancelled');
+        const page = await file.pdf.getPage(pageIndex + 1);
+        const base = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: ORG_THUMB_PX / Math.max(base.width, base.height) });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const url = canvas.toDataURL('image/jpeg', 0.85);
+        if (gen === org.generation) org.thumbCache.set(key, url);
+        return url;
+      });
+      org.thumbChain = task.catch(() => {});
+      pending.set(key, task);
+      task.then(() => pending.delete(key), () => pending.delete(key));
+      return task;
+    }
+
+    function orgShowThumb(box, url) {
+      const img = box.querySelector('img');
+      if (!img) return;
+      img.src = url;
+      img.classList.remove('hidden');
+      const spinner = box.querySelector('.org-spinner');
+      if (spinner) spinner.remove();
+    }
+
+    let orgObserver = null;
+    function orgOnIntersect(entries, observer) {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        observer.unobserve(entry.target);
+        const key = entry.target.dataset.thumbKey;
+        const [fileIdx, pageIndex] = key.split('-').map(Number);
+        orgGetThumb(fileIdx, pageIndex).then(url => {
+          oEls.grid.querySelectorAll(`[data-thumb-key="${key}"]`).forEach(box => orgShowThumb(box, url));
+        }).catch(err => { if (err.message !== 'cancelled') console.error('サムネイル作成エラー:', err); });
+      });
+    }
+
+    // ---------- 描画 ----------
+    function orgCardHtml(p, idx, multi, anySel) {
+      const sel = org.selected.has(p.id);
+      const file = p.blank ? null : org.files[p.fileIdx];
+      let media;
+      if (p.blank) {
+        const wPct = p.w >= p.h ? 100 : (p.w / p.h * 100);
+        media = `<div class="bg-white shadow ring-1 ring-slate-900/10 transition-transform duration-200" style="width:${wPct}%; aspect-ratio:${p.w} / ${p.h}; transform: rotate(${p.rotation}deg);"></div>`;
+      } else {
+        media = `<img class="max-w-full max-h-full shadow ring-1 ring-slate-900/10 transition-transform duration-200 hidden" style="transform: rotate(${p.rotation}deg);" draggable="false" alt="">
+                 <div class="org-spinner w-7 h-7 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin"></div>`;
+      }
+      const thumbAttr = p.blank ? '' : `data-thumb-key="${orgThumbKey(p)}"`;
+      const badge = (multi && file)
+        ? `<span class="${ORG_COLORS[p.fileIdx % ORG_COLORS.length]} text-white text-[10px] font-bold min-w-[16px] h-4 px-1 rounded flex items-center justify-center shrink-0">${String.fromCharCode(65 + p.fileIdx % 26)}</span>`
+        : '';
+      const sub = p.blank ? '白紙ページ' : `元 ${p.pageIndex + 1} ページ`;
+      const title = file ? `${orgEsc(file.name)} の ${p.pageIndex + 1} ページ` : '白紙ページ';
+      const act = (name, icon, label, danger) =>
+        `<button type="button" data-act="${name}" title="${label}" class="p-1.5 rounded-lg transition-colors ${danger ? 'text-red-500 hover:bg-red-50 hover:text-red-600' : 'text-slate-600 hover:bg-cyan-50 hover:text-cyan-700'}">${ORG_ICONS[icon] || ''}</button>`;
+      const checkCls = sel
+        ? 'bg-cyan-600 border-cyan-600 text-white'
+        : `bg-white/90 border-slate-300 text-transparent hover:border-cyan-500 ${anySel ? '' : 'opacity-0 group-hover:opacity-100'}`;
+
+      return `
+        <li class="org-card group relative bg-white rounded-2xl border-2 ${sel ? 'border-cyan-500 ring-4 ring-cyan-100' : 'border-slate-200 hover:border-cyan-300'} shadow-sm p-2.5 flex flex-col gap-2 cursor-grab active:cursor-grabbing select-none transition-colors" draggable="true" data-id="${p.id}" title="${title}">
+          <div ${thumbAttr} class="relative w-full aspect-square bg-slate-100 rounded-xl flex items-center justify-center overflow-hidden p-3">
+            ${media}
+            <button type="button" data-act="select" title="選択" class="absolute top-2 left-2 w-6 h-6 rounded-md border-2 flex items-center justify-center transition-all ${checkCls}">${ORG_ICONS.check || ''}</button>
+            ${p.rotation ? `<span class="absolute top-2 right-2 bg-slate-900/70 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md pointer-events-none">${p.rotation}°</span>` : ''}
+            <div class="absolute bottom-2 left-1/2 -translate-x-1/2 max-w-[94%] flex flex-wrap justify-center gap-0.5 bg-white/95 rounded-xl p-1 shadow-md ring-1 ring-slate-900/5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+              ${act('preview', 'zoom', '拡大表示')}${act('rotl', 'rotl', '左に90°回転')}${act('rotr', 'rotr', '右に90°回転')}${act('dup', 'copy', '複製')}${act('blank', 'blank', '後ろに白紙ページを挿入')}${act('del', 'trash', '削除', true)}
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 px-1 min-w-0">
+            <span class="org-num text-sm font-bold text-slate-800">${idx + 1}</span>
+            <span class="flex items-center gap-1 min-w-0 text-[11px] font-semibold text-slate-400">${badge}<span class="truncate">${sub}</span></span>
+          </div>
+        </li>`;
+    }
+
+    function orgRenderGrid() {
+      if (orgObserver) orgObserver.disconnect();
+      orgObserver = new IntersectionObserver(orgOnIntersect, { root: viewOrganizer, rootMargin: '800px 0px' });
+      // relative: カードの offsetLeft/Top をこの一覧基準にするため（ドラッグ時の位置計算に使用）
+      oEls.grid.className = `relative grid ${ORG_SIZE_GRID[org.size]} gap-5 p-6 bg-slate-50/50 border-b border-slate-100`;
+      const multi = org.files.length > 1;
+      const anySel = org.selected.size > 0;
+      oEls.grid.innerHTML = org.pages.length > 0
+        ? org.pages.map((p, idx) => orgCardHtml(p, idx, multi, anySel)).join('')
+        : `<li class="col-span-full text-center text-sm font-semibold text-slate-400 py-16">ページがありません。「元に戻す」で戻すか、「PDFを追加」してください。</li>`;
+      oEls.grid.querySelectorAll('[data-thumb-key]').forEach(box => {
+        const url = org.thumbCache.get(box.dataset.thumbKey);
+        if (url) orgShowThumb(box, url); else orgObserver.observe(box);
+      });
+    }
+
+    function orgUpdateToolbar() {
+      const n = org.pages.length, s = org.selected.size;
+      oEls.pageCount.textContent = n;
+      oEls.selInfo.textContent = s > 0 ? `${s} ページ選択中` : '';
+      [oEls.rotLSelBtn, oEls.rotRSelBtn, oEls.delSelBtn, oEls.clearSelBtn].forEach(b => { b.disabled = s === 0; });
+      oEls.selectAllBtn.disabled = n === 0 || s === n;
+      oEls.reverseBtn.disabled = n < 2;
+      oEls.undoBtn.disabled = org.history.length === 0;
+      oEls.resetBtn.disabled = org.initialPages.length === 0;
+
+      const canSave = n > 0 && !org.isSaving;
+      oEls.saveBtn.disabled = !canSave;
+      oEls.saveBtn.className = `text-lg py-3 px-8 w-full max-w-[380px] rounded-2xl text-white font-bold flex items-center justify-center gap-2 transition-all shadow-sm ${canSave ? 'bg-cyan-600 hover:bg-cyan-700 shadow-lg shadow-cyan-200/50' : 'bg-slate-300 cursor-not-allowed'}`;
+      oEls.saveIcon.classList.toggle('hidden', org.isSaving);
+      oEls.saveSpinner.classList.toggle('hidden', !org.isSaving);
+      oEls.saveLabel.textContent = org.isSaving ? '保存中...' : 'PDFを保存';
+
+      document.querySelectorAll('.organizer-size-btn').forEach(btn => {
+        const active = btn.dataset.orgSize === org.size;
+        btn.className = `organizer-size-btn px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${active ? 'bg-white text-cyan-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`;
+      });
+
+      // 複数ファイルのときは、どの色・記号がどのファイルかを表示
+      if (org.files.length > 1) {
+        oEls.fileLegend.classList.remove('hidden');
+        oEls.fileLegend.innerHTML = org.files.map((f, i) =>
+          `<span class="flex items-center gap-1.5 min-w-0"><span class="${ORG_COLORS[i % ORG_COLORS.length]} text-white text-[10px] font-bold min-w-[16px] h-4 px-1 rounded flex items-center justify-center">${String.fromCharCode(65 + i % 26)}</span><span class="truncate max-w-[260px]">${orgEsc(f.name)}</span></span>`
+        ).join('');
+      } else {
+        oEls.fileLegend.classList.add('hidden');
+      }
+    }
+
+    // FLIPアニメーション：変更前の位置を覚えておき、変更後の新しい位置まで滑らかに移動させる
+    // （カードは data-id で対応付けるので、一覧を作り直した場合でも動く）
+    function orgFlip(mutate) {
+      const first = new Map();
+      oEls.grid.querySelectorAll('.org-card').forEach(c => first.set(c.dataset.id, c.getBoundingClientRect()));
+      mutate();
+      if (first.size === 0) return;
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      oEls.grid.querySelectorAll('.org-card').forEach(c => {
+        const f = first.get(c.dataset.id);
+        c.getAnimations().forEach(a => a.cancel()); // 動いている途中なら、今見えている位置から次の動きを始める
+        if (!f) {
+          // 新しく増えたページ（複製・白紙・追加したPDF）はふわっと表示
+          c.animate([{ opacity: 0, transform: 'scale(0.85)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
+          return;
+        }
+        const l = c.getBoundingClientRect();
+        const dx = f.left - l.left, dy = f.top - l.top;
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+        c.animate(
+          [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
+          { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+        );
+      });
+    }
+
+    function orgRender(opts = {}) {
+      const has = org.files.length > 0;
+      oEls.dropZone.classList.toggle('hidden', has);
+      oEls.workArea.classList.toggle('hidden', !has);
+      if (!has) {
+        if (orgObserver) orgObserver.disconnect();
+        oEls.grid.innerHTML = '';
+        return;
+      }
+      if (opts.animate === false) orgRenderGrid(); else orgFlip(orgRenderGrid);
+      orgUpdateToolbar();
+    }
+
+    // ---------- 選択 ----------
+    function orgToggleSelect(id, withShift) {
+      if (withShift && org.lastClickedId !== null) {
+        const a = org.pages.findIndex(p => p.id === org.lastClickedId);
+        const b = org.pages.findIndex(p => p.id === id);
+        if (a >= 0 && b >= 0) {
+          const [from, to] = a < b ? [a, b] : [b, a];
+          for (let i = from; i <= to; i++) org.selected.add(org.pages[i].id);
+          orgRender();
+          return;
+        }
+      }
+      if (org.selected.has(id)) org.selected.delete(id); else org.selected.add(id);
+      org.lastClickedId = id;
+      orgRender();
+    }
+
+    // ---------- カード上の操作 ----------
+    oEls.grid.addEventListener('click', (e) => {
+      const card = e.target.closest('.org-card');
+      if (!card) return;
+      const id = Number(card.dataset.id);
+      const idx = org.pages.findIndex(p => p.id === id);
+      if (idx < 0) return;
+      const btn = e.target.closest('button[data-act]');
+      const act = btn ? btn.dataset.act : 'select';
+
+      if (act === 'preview') { orgOpenPreview(idx); return; }
+      if (act === 'select') { orgToggleSelect(id, e.shiftKey); return; }
+
+      orgPushHistory();
+      const p = org.pages[idx];
+      if (act === 'rotl') p.rotation = (p.rotation + 270) % 360;
+      else if (act === 'rotr') p.rotation = (p.rotation + 90) % 360;
+      else if (act === 'dup') org.pages.splice(idx + 1, 0, { ...p, id: org.nextId++ });
+      else if (act === 'blank') org.pages.splice(idx + 1, 0, orgMakeBlank(p));
+      else if (act === 'del') { org.pages.splice(idx, 1); org.selected.delete(id); }
+      orgRender();
+    });
+
+    // ダブルクリックで拡大表示（1回目・2回目のクリックで選択が切り替わって元に戻る）
+    oEls.grid.addEventListener('dblclick', (e) => {
+      if (e.target.closest('button')) return;
+      const card = e.target.closest('.org-card');
+      if (!card) return;
+      const idx = org.pages.findIndex(p => p.id === Number(card.dataset.id));
+      if (idx >= 0) orgOpenPreview(idx);
+    });
+
+    // ---------- ドラッグ＆ドロップで並べ替え（選択中のページはまとめて移動） ----------
+    // ドラッグ中はポインターの位置に合わせて他のページがスライドし、移動後の並びをその場で見せる。
+    // 並びの確定はドラッグを終えたとき（Esc で中止すると元の並びに戻る）。
+
+    // ポインターの位置から、ドラッグ中のページを入れた後のカードの並びを求める
+    function orgDragTargetOrder(e) {
+      const gr = oEls.grid.getBoundingClientRect();
+      const x = e.clientX - gr.left, y = e.clientY - gr.top;
+      const cards = [...oEls.grid.querySelectorAll('.org-card')];
+      const moving = new Set(org.dragIds.map(String));
+      let best = null, bestDist = Infinity;
+      cards.forEach(c => {
+        if (moving.has(c.dataset.id)) return;
+        // offsetLeft/Top はアニメーション中のずれ（transform）を含まない本来の位置なので、並びが揺れない
+        const l = c.offsetLeft, t = c.offsetTop, r = l + c.offsetWidth, b = t + c.offsetHeight;
+        const dx = Math.max(l - x, 0, x - r);
+        const dy = Math.max(t - y, 0, y - b);
+        const dist = dx * dx + dy * dy * 4; // 同じ行のカードを優先（すき間にドロップしても近いカードの前後に入る）
+        if (dist < bestDist) { bestDist = dist; best = c; }
+      });
+      if (!best) return null;
+      const after = x > best.offsetLeft + best.offsetWidth / 2;
+      const rest = cards.filter(c => !moving.has(c.dataset.id));
+      const movingCards = cards.filter(c => moving.has(c.dataset.id));
+      const at = rest.indexOf(best) + (after ? 1 : 0);
+      return [...rest.slice(0, at), ...movingCards, ...rest.slice(at)];
+    }
+
+    // ページ番号の表示だけを今の並びに合わせて振り直す
+    function orgRenumber() {
+      oEls.grid.querySelectorAll('.org-card').forEach((c, i) => {
+        const num = c.querySelector('.org-num');
+        if (num) num.textContent = i + 1;
+      });
+    }
+
+    oEls.grid.addEventListener('dragstart', (e) => {
+      const card = e.target.closest('.org-card');
+      if (!card) return;
+      const id = Number(card.dataset.id);
+      org.dragIds = (org.selected.has(id) && org.selected.size > 1)
+        ? org.pages.filter(p => org.selected.has(p.id)).map(p => p.id)
+        : [id];
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(id)); // Firefox はデータが無いとドラッグが始まらない
+      const ids = org.dragIds;
+      setTimeout(() => ids.forEach(d => {
+        const c = oEls.grid.querySelector(`.org-card[data-id="${d}"]`);
+        if (c) c.classList.add('dragging');
+      }), 0);
+    });
+
+    oEls.grid.addEventListener('dragover', (e) => {
+      if (!org.dragIds) return; // ファイルのドロップは画面全体の処理に任せる
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const order = orgDragTargetOrder(e);
+      if (!order) return;
+      const current = [...oEls.grid.querySelectorAll('.org-card')];
+      if (order.every((c, i) => c === current[i])) return; // 並びが変わらないときは何もしない
+      orgFlip(() => {
+        order.forEach(c => oEls.grid.appendChild(c)); // 既存のカードを移動するだけ（作り直さない）
+        orgRenumber();
+      });
+    });
+
+    oEls.grid.addEventListener('drop', (e) => {
+      if (org.dragIds) e.preventDefault(); // 並びはすでに画面に反映済み。確定は dragend で行う
+    });
+
+    oEls.grid.addEventListener('dragend', (e) => {
+      if (!org.dragIds) return;
+      const cancelled = e.dataTransfer && e.dataTransfer.dropEffect === 'none'; // Esc などで中止
+      org.dragIds = null;
+      oEls.grid.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
+      if (cancelled) { orgRender(); return; } // 元の並びへアニメーションで戻す
+
+      const ids = [...oEls.grid.querySelectorAll('.org-card')].map(c => Number(c.dataset.id));
+      if (ids.length !== org.pages.length || ids.every((id, i) => id === org.pages[i].id)) { orgRender(); return; }
+      const byId = new Map(org.pages.map(p => [p.id, p]));
+      orgPushHistory();
+      org.pages = ids.map(id => byId.get(id));
+      orgRender();
+    });
+
+    // ---------- ツールバー ----------
+    function orgRotateSelected(delta) {
+      if (org.selected.size === 0) return;
+      orgPushHistory();
+      org.pages.forEach(p => { if (org.selected.has(p.id)) p.rotation = (p.rotation + delta) % 360; });
+      orgRender();
+    }
+    function orgDeleteSelected() {
+      if (org.selected.size === 0) return;
+      orgPushHistory();
+      org.pages = org.pages.filter(p => !org.selected.has(p.id));
+      org.selected.clear();
+      orgRender();
+    }
+
+    oEls.selectAllBtn.addEventListener('click', () => { org.pages.forEach(p => org.selected.add(p.id)); orgRender(); });
+    oEls.clearSelBtn.addEventListener('click', () => { org.selected.clear(); orgRender(); });
+    oEls.rotLSelBtn.addEventListener('click', () => orgRotateSelected(270));
+    oEls.rotRSelBtn.addEventListener('click', () => orgRotateSelected(90));
+    oEls.delSelBtn.addEventListener('click', orgDeleteSelected);
+    oEls.addBlankBtn.addEventListener('click', () => {
+      orgPushHistory();
+      org.pages.push(orgMakeBlank(org.pages[org.pages.length - 1]));
+      orgRender();
+    });
+    oEls.reverseBtn.addEventListener('click', () => { orgPushHistory(); org.pages.reverse(); orgRender(); });
+    oEls.undoBtn.addEventListener('click', orgUndo);
+    oEls.resetBtn.addEventListener('click', () => {
+      if (org.initialPages.length === 0) return;
+      orgPushHistory(); // 戻した後でも「元に戻す」で直前の状態に戻れる
+      org.pages = org.initialPages.map(p => ({ ...p }));
+      org.selected.clear();
+      orgRender();
+    });
+    oEls.clearAllBtn.addEventListener('click', () => {
+      if (organizerHasUnsaved() && !confirm('保存していない変更があります。すべてクリアしますか？')) return;
+      orgClear();
+    });
+    document.querySelectorAll('.organizer-size-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        org.size = btn.dataset.orgSize;
+        try { localStorage.setItem('organizerPreviewSize', org.size); } catch (e) {}
+        orgRender({ animate: false }); // 大きさが変わるだけなので移動アニメーションは付けない
+      });
+    });
+
+    // ---------- ファイルの選択・ドロップ ----------
+    oEls.dropZone.addEventListener('click', () => oEls.fileInput.click());
+    oEls.addBtn.addEventListener('click', () => oEls.fileInput.click());
+    oEls.fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files.length > 0) addOrganizerFiles(e.target.files);
+      e.target.value = '';
+    });
+    const orgDropZoneHighlight = (on) => {
+      oEls.dropZone.classList.toggle('border-cyan-400', on);
+      oEls.dropZone.classList.toggle('bg-cyan-50/50', on);
+      oEls.dropZone.classList.toggle('border-slate-300', !on);
+      oEls.dropZone.classList.toggle('bg-white', !on);
+    };
+    oEls.dropZone.addEventListener('dragover', (e) => { e.preventDefault(); orgDropZoneHighlight(true); });
+    oEls.dropZone.addEventListener('dragleave', (e) => { e.preventDefault(); orgDropZoneHighlight(false); });
+    oEls.dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      orgDropZoneHighlight(false);
+      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) addOrganizerFiles(e.dataTransfer.files);
+    });
+
+    // ---------- 拡大表示 ----------
+    function orgPreviewOpen() {
+      return !oEls.preview.classList.contains('hidden');
+    }
+    function orgOpenPreview(idx) {
+      org.previewIndex = idx;
+      oEls.preview.classList.remove('hidden');
+      oEls.preview.classList.add('flex');
+      orgRenderPreview();
+    }
+    function orgClosePreview() {
+      oEls.preview.classList.add('hidden');
+      oEls.preview.classList.remove('flex');
+      org.previewIndex = null;
+      org.previewToken++;
+      oEls.previewStage.innerHTML = '';
+    }
+    async function orgRenderPreview() {
+      const idx = org.previewIndex;
+      const p = org.pages[idx];
+      if (!p) { orgClosePreview(); return; }
+      const token = ++org.previewToken;
+      const file = p.blank ? null : org.files[p.fileIdx];
+      oEls.previewInfo.textContent = `${idx + 1} / ${org.pages.length} ページ`
+        + (p.blank ? '（白紙ページ）' : `（${file.name} の ${p.pageIndex + 1} ページ）`)
+        + (p.rotation ? ` ・ ${p.rotation}° 回転` : '');
+      oEls.previewPrev.disabled = idx === 0;
+      oEls.previewNext.disabled = idx === org.pages.length - 1;
+
+      const stage = oEls.previewStage;
+      const W = stage.clientWidth, H = stage.clientHeight;
+      if (p.blank) {
+        let w = p.w, h = p.h;
+        if (p.rotation % 180 !== 0) [w, h] = [h, w];
+        const s = Math.min(W / w, H / h);
+        stage.innerHTML = `<div class="bg-white shadow-2xl rounded-sm" style="width:${Math.floor(w * s)}px; height:${Math.floor(h * s)}px;"></div>`;
+        return;
+      }
+      stage.innerHTML = '<div class="w-10 h-10 border-4 border-white/70 border-t-transparent rounded-full animate-spin"></div>';
+      try {
+        const page = await file.pdf.getPage(p.pageIndex + 1);
+        if (token !== org.previewToken) return;
+        const rotation = (page.rotate + p.rotation) % 360;
+        const base = page.getViewport({ scale: 1, rotation });
+        const s = Math.min(W / base.width, H / base.height);
+        const dpr = window.devicePixelRatio || 1;
+        const viewport = page.getViewport({ scale: s * dpr, rotation });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        canvas.style.width = `${Math.floor(base.width * s)}px`;
+        canvas.style.height = `${Math.floor(base.height * s)}px`;
+        canvas.className = 'bg-white shadow-2xl rounded-sm';
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        if (token !== org.previewToken) return;
+        stage.innerHTML = '';
+        stage.appendChild(canvas);
+      } catch (err) {
+        console.error('拡大表示エラー:', err);
+        if (token === org.previewToken) stage.innerHTML = '<p class="text-white font-bold">このページを表示できませんでした。</p>';
+      }
+    }
+    function orgPreviewMove(delta) {
+      const next = org.previewIndex + delta;
+      if (next < 0 || next >= org.pages.length) return;
+      org.previewIndex = next;
+      orgRenderPreview();
+    }
+    function orgPreviewRotate(delta) {
+      const p = org.pages[org.previewIndex];
+      if (!p) return;
+      orgPushHistory();
+      p.rotation = (p.rotation + delta) % 360;
+      orgRender();
+      orgRenderPreview();
+    }
+    oEls.previewClose.addEventListener('click', orgClosePreview);
+    oEls.previewPrev.addEventListener('click', () => orgPreviewMove(-1));
+    oEls.previewNext.addEventListener('click', () => orgPreviewMove(1));
+    oEls.previewRotL.addEventListener('click', () => orgPreviewRotate(270));
+    oEls.previewRotR.addEventListener('click', () => orgPreviewRotate(90));
+    oEls.previewStage.addEventListener('click', (e) => { if (e.target === oEls.previewStage) orgClosePreview(); });
+    let orgResizeTimer = null;
+    window.addEventListener('resize', () => {
+      if (!orgPreviewOpen()) return;
+      clearTimeout(orgResizeTimer);
+      orgResizeTimer = setTimeout(orgRenderPreview, 200);
+    });
+
+    // ---------- キーボード操作 ----------
+    document.addEventListener('keydown', (e) => {
+      if (currentTab !== 'organizer') return;
+      if (orgPreviewOpen()) {
+        if (e.key === 'Escape') orgClosePreview();
+        else if (e.key === 'ArrowLeft') orgPreviewMove(-1);
+        else if (e.key === 'ArrowRight') orgPreviewMove(1);
+        return;
+      }
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+      if (org.files.length === 0) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); orgUndo(); }
+      else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); org.pages.forEach(p => org.selected.add(p.id)); orgRender(); }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && org.selected.size > 0) { e.preventDefault(); orgDeleteSelected(); }
+      else if (e.key === 'Escape' && org.selected.size > 0) { org.selected.clear(); orgRender(); }
+    });
+
+    // ---------- 保存（元PDFのページをそのままコピーするので、文字や画質は劣化しない） ----------
+    oEls.saveBtn.addEventListener('click', async () => {
+      if (org.isSaving || org.pages.length === 0) return;
+      if (!window.PDFLib) { alert('PDFライブラリが読み込まれていません。インターネット接続を確認してください。'); return; }
+      org.isSaving = true;
+      oEls.successAlert.classList.add('hidden');
+      orgUpdateToolbar();
+      try {
+        const { PDFDocument, degrees } = window.PDFLib;
+        const out = await PDFDocument.create();
+
+        // 同じ元ページを複製して何度も使う場合は、回転を個別に付けられるよう使う回数分だけ別々にコピーする
+        const useCount = new Map();
+        const round = org.pages.map(p => {
+          if (p.blank) return null;
+          const k = orgThumbKey(p);
+          const n = useCount.get(k) || 0;
+          useCount.set(k, n + 1);
+          return n;
+        });
+        const need = new Map(); // "ファイル番号|回" → 元ページ番号の配列
+        org.pages.forEach((p, i) => {
+          if (p.blank) return;
+          const key = `${p.fileIdx}|${round[i]}`;
+          if (!need.has(key)) need.set(key, []);
+          need.get(key).push(p.pageIndex);
+        });
+
+        const srcDocs = new Map();
+        const copied = new Map();
+        for (const [key, indices] of need) {
+          const fileIdx = Number(key.split('|')[0]);
+          if (!srcDocs.has(fileIdx)) {
+            srcDocs.set(fileIdx, await PDFDocument.load(await org.files[fileIdx].file.arrayBuffer(), { ignoreEncryption: true }));
+          }
+          const pages = await out.copyPages(srcDocs.get(fileIdx), indices);
+          indices.forEach((pi, j) => copied.set(`${key}|${pi}`, pages[j]));
+        }
+
+        org.pages.forEach((p, i) => {
+          if (p.blank) {
+            const pg = out.addPage([p.w, p.h]);
+            if (p.rotation) pg.setRotation(degrees(p.rotation));
+            return;
+          }
+          const pg = copied.get(`${p.fileIdx}|${round[i]}|${p.pageIndex}`);
+          const baseAngle = pg.getRotation().angle || 0;
+          pg.setRotation(degrees((((baseAngle + p.rotation) % 360) + 360) % 360));
+          out.addPage(pg);
+        });
+
+        const bytes = await out.save({ useObjectStreams: true });
+        const baseName = org.files[0].name.replace(/\.[^/.]+$/, '');
+        triggerDownload(new Blob([bytes], { type: 'application/pdf' }), `${baseName}_編成.pdf`);
+        org.savedSnapshot = JSON.stringify(org.pages);
+        oEls.successAlert.classList.remove('hidden');
+        setTimeout(() => oEls.successAlert.classList.add('hidden'), 5000);
+      } catch (err) {
+        console.error('PDF編成の保存エラー:', err);
+        alert('PDFの保存中にエラーが発生しました。ファイルが破損しているか、対応していない形式の可能性があります。');
+      } finally {
+        org.isSaving = false;
+        orgUpdateToolbar();
+      }
+    });
 
     function triggerDownload(blob, filename) {
       const url = URL.createObjectURL(blob);
