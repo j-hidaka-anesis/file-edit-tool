@@ -189,7 +189,7 @@
           <span class="hidden sm:inline">PDF保存</span>
         </button>
       </div>
-      <span class="absolute -bottom-2 -right-4 text-[10px] font-bold text-slate-300 pointer-events-none">Ver.4</span>
+      <span class="absolute -bottom-2 -right-4 text-[10px] font-bold text-slate-300 pointer-events-none">Ver.4.1</span>
     </div>
   </header>
 
@@ -197,8 +197,8 @@
   <div class="flex-1 relative overflow-hidden">
     
     <!-- ------------------ 0. ホームビュー ------------------ -->
-    <div id="view-home" class="absolute inset-0 bg-slate-50 flex-col items-center justify-start p-6 pt-6 md:pt-10 overflow-y-auto z-10 flex">
-      <div class="max-w-6xl w-full py-4 my-auto">
+    <div id="view-home" class="absolute inset-0 bg-slate-50 flex-col items-center justify-start p-6 pt-4 md:pt-6 overflow-y-auto z-10 flex">
+      <div class="max-w-6xl w-full py-4">
         <div class="flex flex-wrap justify-center gap-8">
           <!-- PDFファイル結合カード -->
           <button onclick="switchTab('merger')" class="group relative bg-white rounded-3xl shadow-sm hover:shadow-2xl transition-all duration-300 p-8 sm:p-10 flex flex-col items-center text-center border border-slate-200 hover:border-blue-300 overflow-hidden w-full md:w-[calc((100%-2rem)/2)] lg:w-[calc((100%-4rem)/3)] min-h-[300px] justify-center hover:-translate-y-1">
@@ -901,7 +901,17 @@
 
           <div class="text-center space-y-3">
             <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight">PDFから画像を抽出</h2>
-            <p class="text-slate-500 font-medium">PDFに含まれる写真や画像だけを取り出して保存します。JPEG写真は再圧縮せず元の画質のまま取り出します。</p>
+            <p class="text-slate-500 font-medium">PDFに含まれる写真や画像だけを取り出して保存します。JPEG写真は再圧縮せず元の画質のまま取り出します。<br class="hidden sm:inline">スキャンしたPDFや、写真が細切れに保存されたPDFは、ページから写真を1枚ずつ切り抜きます。</p>
+          </div>
+
+          <!-- 取り出し方の切り替え -->
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <span class="text-xs font-bold text-slate-500">取り出し方：</span>
+            <div id="extractor-mode-group" class="flex flex-wrap justify-center gap-1 bg-white border border-slate-200 rounded-xl p-1 shadow-sm">
+              <button data-mode="auto" title="PDFの中身を調べて、適した方法を自動で選びます">自動（おすすめ）</button>
+              <button data-mode="original" title="PDFに入っている画像データを、そのままの画質で取り出します">元の画像のまま</button>
+              <button data-mode="crop" title="ページを画像にしてから、写真の部分だけを切り抜きます（スキャンしたPDF・細切れの写真向け）">ページから写真を切り抜く</button>
+            </div>
           </div>
 
           <!-- ドロップゾーン -->
@@ -928,6 +938,7 @@
                   <span id="extractor-count" class="bg-amber-50 text-amber-700 text-xs px-2.5 py-1 rounded-full font-bold">0</span>
                 </h2>
                 <p id="extractor-filename" class="text-[11px] font-semibold text-slate-400 mt-1 truncate"></p>
+                <p id="extractor-method-note" class="hidden text-[11px] font-bold text-amber-700 mt-1"></p>
               </div>
               <div id="extractor-actions" class="flex flex-wrap items-center gap-3">
                 <label class="flex items-center gap-2 text-xs font-bold text-slate-500 cursor-pointer select-none">
@@ -3351,6 +3362,381 @@
       return results;
     }
 
+    // ------------------------------------------
+    // ページから写真を切り抜く（スキャンしたPDF・写真が細切れに保存されたPDF用）
+    // ------------------------------------------
+    // 'auto'（自動）/ 'original'（元の画像のまま）/ 'crop'（ページから切り抜く）
+    let extractorMode = 'auto';
+    let extractorFile = null; // 取り出し方を切り替えたときに同じPDFで再実行するため
+    try { if (['auto', 'original', 'crop'].includes(localStorage.getItem('extractorMode'))) extractorMode = localStorage.getItem('extractorMode'); } catch (e) {}
+    const EXTRACTOR_SCAN_COVER = 0.8;          // ページの8割以上を覆う画像は「スキャンしたページ」とみなす
+    const EXTRACTOR_CROP_MIN_SCALE = 2;        // 切り抜き時のページ描画倍率（144dpi相当）
+    const EXTRACTOR_CROP_MAX_SCALE = 4;        // 〃 最大（288dpi相当）
+    const EXTRACTOR_PAGE_MAX_PIXELS = 40000000; // 1ページを描画するときの画素数の上限
+    const EXTRACTOR_DETECT_PX = 700;           // 写真の位置を探すときに縮小する大きさ（長辺）
+    const extMethodNote = document.getElementById('extractor-method-note');
+
+    function setExtractorMethodNote(text) {
+      extMethodNote.textContent = text;
+      extMethodNote.classList.toggle('hidden', !text);
+    }
+
+    function updateExtractorModeButtons() {
+      document.querySelectorAll('#extractor-mode-group [data-mode]').forEach(btn => {
+        const on = btn.dataset.mode === extractorMode;
+        btn.className = `px-3 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${on ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-600 hover:bg-amber-50 hover:text-amber-700'}`;
+        btn.disabled = isExtracting;
+      });
+    }
+
+    const rectArea = (r) => Math.max(0, r.x1 - r.x0) * Math.max(0, r.y1 - r.y0);
+    const rectsTouch = (a, b, tol) => a.x0 <= b.x1 + tol && b.x0 <= a.x1 + tol && a.y0 <= b.y1 + tol && b.y0 <= a.y1 + tol;
+
+    // 接している・重なっている四角をまとめる（細切れの写真を1枚に戻す）
+    function mergeTouchingRects(rects, tol) {
+      const groups = rects.map(r => ({ ...r, count: r.count || 1 }));
+      let merged = true;
+      while (merged) {
+        merged = false;
+        for (let i = 0; i < groups.length && !merged; i++) {
+          for (let j = i + 1; j < groups.length; j++) {
+            const a = groups[i], b = groups[j];
+            if (!rectsTouch(a, b, tol)) continue;
+            groups[i] = {
+              x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1),
+              count: a.count + b.count, density: Math.max(a.density || 0, b.density || 0)
+            };
+            groups.splice(j, 1);
+            merged = true;
+            break;
+          }
+        }
+      }
+      return groups;
+    }
+
+    // 上から順、同じ高さに並んでいるものは左から順に並べる
+    function sortReadingOrder(rects) {
+      const rows = [];
+      [...rects].sort((a, b) => a.y0 - b.y0).forEach(r => {
+        const row = rows[rows.length - 1];
+        if (row && r.y0 < row.bottom - (r.y1 - r.y0) * 0.5) {
+          row.items.push(r);
+          row.bottom = Math.max(row.bottom, r.y1);
+        } else {
+          rows.push({ items: [r], bottom: r.y1 });
+        }
+      });
+      return rows.flatMap(row => row.items.sort((a, b) => a.x0 - b.x0));
+    }
+
+    // pdf.jsの描画命令をたどり、ページ上で画像が置かれている位置（描画座標）と元画像の細かさを集める
+    async function getPageImagePlacements(page, viewport) {
+      const { OPS, Util } = pdfjsLib;
+      const opList = await page.getOperatorList({ annotationMode: pdfjsLib.AnnotationMode.DISABLE });
+      const rects = [];
+      const stack = [];
+      let ctm = viewport.transform.slice();
+      const addImage = (m, pxW, pxH) => {
+        const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(p => Util.applyTransform(p, m));
+        const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+        const r = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys), density: 0 };
+        const w = r.x1 - r.x0, h = r.y1 - r.y0;
+        if (!(w >= 0.5 && h >= 0.5)) return;
+        if (pxW > 0 && pxH > 0) r.density = Math.max(pxW, pxH) / Math.max(w, h); // 描画1単位あたりの元画像ピクセル数
+        rects.push(r);
+      };
+      for (let i = 0; i < opList.fnArray.length; i++) {
+        const fn = opList.fnArray[i], args = opList.argsArray[i];
+        switch (fn) {
+          case OPS.save: stack.push(ctm); break;
+          case OPS.restore: if (stack.length) ctm = stack.pop(); break;
+          case OPS.transform: ctm = Util.transform(ctm, args); break;
+          case OPS.paintFormXObjectBegin:
+            stack.push(ctm);
+            if (Array.isArray(args[0]) && args[0].length === 6) ctm = Util.transform(ctm, args[0]);
+            break;
+          case OPS.paintFormXObjectEnd: if (stack.length) ctm = stack.pop(); break;
+          case OPS.paintImageXObject: addImage(ctm, args[1], args[2]); break;
+          case OPS.paintInlineImageXObject: addImage(ctm, args[0] && args[0].width, args[0] && args[0].height); break;
+          case OPS.paintInlineImageXObjectGroup:
+            (args[1] || []).forEach(m => addImage(Util.transform(ctm, m.transform), m.w, m.h));
+            break;
+          case OPS.paintImageXObjectRepeat: {
+            const [, sx, sy, pos] = args;
+            for (let k = 0; k + 1 < (pos || []).length; k += 2) addImage(Util.transform(ctm, [sx, 0, 0, sy, pos[k], pos[k + 1]]), 0, 0);
+            break;
+          }
+        }
+      }
+      return rects;
+    }
+
+    // PDF全体の画像の置き方を調べる（スキャンしたページか・写真が細切れか）
+    async function analyzePdfImageLayout(data) {
+      const pdf = await pdfjsLib.getDocument({ data }).promise;
+      const pages = [];
+      let kind = 'normal'; // 'scan' / 'fragmented' / 'normal'
+      try {
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const page = await pdf.getPage(p);
+          const viewport = page.getViewport({ scale: 1 });
+          const pageArea = viewport.width * viewport.height;
+          const groups = mergeTouchingRects(await getPageImagePlacements(page, viewport), 1.5)
+            .map(g => ({ ...g, x0: Math.max(0, g.x0), y0: Math.max(0, g.y0), x1: Math.min(viewport.width, g.x1), y1: Math.min(viewport.height, g.y1) }))
+            .filter(g => g.x1 - g.x0 >= 1 && g.y1 - g.y0 >= 1)
+            .map(g => ({ ...g, scan: rectArea(g) >= pageArea * EXTRACTOR_SCAN_COVER }));
+          if (groups.some(g => g.scan)) kind = 'scan';
+          else if (kind === 'normal' && groups.some(g => g.count > 1)) kind = 'fragmented';
+          pages.push({ num: p, width: viewport.width, height: viewport.height, groups });
+          page.cleanup();
+        }
+      } catch (err) {
+        pdf.destroy();
+        throw err;
+      }
+      return { pdf, pages, kind };
+    }
+
+    // 正方形の範囲で太らせる（dilate=true）／細らせる（false）。白黒の目印 mask を処理する
+    function morphSquare(src, w, h, r, dilate) {
+      const tmp = new Uint8Array(w * h), out = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+          let v = dilate ? 0 : 1;
+          for (let dx = -r; dx <= r; dx++) {
+            const s = src[row + Math.min(w - 1, Math.max(0, x + dx))];
+            if (dilate ? s : !s) { v = dilate ? 1 : 0; break; }
+          }
+          tmp[row + x] = v;
+        }
+      }
+      for (let x = 0; x < w; x++) {
+        for (let y = 0; y < h; y++) {
+          let v = dilate ? 0 : 1;
+          for (let dy = -r; dy <= r; dy++) {
+            const s = tmp[Math.min(h - 1, Math.max(0, y + dy)) * w + x];
+            if (dilate ? s : !s) { v = dilate ? 1 : 0; break; }
+          }
+          out[y * w + x] = v;
+        }
+      }
+      return out;
+    }
+
+    // スキャンしたページの画像から、写真が写っている四角い範囲を探す
+    // （紙の白い部分・文字・罫線・矢印のような細い線は除き、中身の詰まった大きな四角だけを残す）
+    function detectPhotoRegions(canvas, box) {
+      const bx = Math.max(0, Math.floor(box.x0)), by = Math.max(0, Math.floor(box.y0));
+      const bw = Math.min(canvas.width, Math.ceil(box.x1)) - bx, bh = Math.min(canvas.height, Math.ceil(box.y1)) - by;
+      if (bw < 16 || bh < 16) return [];
+      const k = Math.min(1, EXTRACTOR_DETECT_PX / Math.max(bw, bh));
+      const sw = Math.max(1, Math.round(bw * k)), sh = Math.max(1, Math.round(bh * k));
+      const small = document.createElement('canvas');
+      small.width = sw; small.height = sh;
+      const sctx = small.getContext('2d', { willReadFrequently: true });
+      sctx.imageSmoothingEnabled = true;
+      sctx.imageSmoothingQuality = 'high';
+      sctx.drawImage(canvas, bx, by, bw, bh, 0, 0, sw, sh);
+      const px = sctx.getImageData(0, 0, sw, sh).data;
+      small.width = small.height = 0;
+
+      const n = sw * sh;
+      const lum = new Uint8Array(n), chroma = new Uint8Array(n), hist = new Uint32Array(256);
+      for (let i = 0, j = 0; i < n; i++, j += 4) {
+        const r = px[j], g = px[j + 1], b = px[j + 2];
+        const l = (r * 299 + g * 587 + b * 114) / 1000 | 0;
+        lum[i] = l; hist[l]++;
+        chroma[i] = Math.max(r, g, b) - Math.min(r, g, b);
+      }
+      // 紙の色＝明るい側でいちばん多い明るさ
+      let paper = 255, best = -1;
+      for (let l = 160; l < 256; l++) if (hist[l] > best) { best = hist[l]; paper = l; }
+      const thr = paper - 28;
+      let mask = new Uint8Array(n);
+      for (let i = 0; i < n; i++) mask[i] = (lum[i] < thr || (chroma[i] > 48 && lum[i] < paper - 8)) ? 1 : 0;
+
+      // 細い線や文字を消してから（オープニング）、写真の中の明るい穴を埋める（クロージング）
+      mask = morphSquare(morphSquare(mask, sw, sh, 1, false), sw, sh, 1, true);
+      const rc = Math.max(2, Math.round(Math.min(sw, sh) * 0.008));
+      mask = morphSquare(morphSquare(mask, sw, sh, rc, true), sw, sh, rc, false);
+
+      // つながった塊ごとに四角を求める
+      const label = new Int32Array(n);
+      const stack = new Int32Array(n);
+      const found = [];
+      let next = 0;
+      for (let start = 0; start < n; start++) {
+        if (!mask[start] || label[start]) continue;
+        next++;
+        let sp = 0, count = 0;
+        let x0 = sw, y0 = sh, x1 = -1, y1 = -1;
+        stack[sp++] = start; label[start] = next;
+        while (sp > 0) {
+          const p = stack[--sp];
+          const x = p % sw, y = (p - x) / sw;
+          count++;
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+          if (x > 0 && mask[p - 1] && !label[p - 1]) { label[p - 1] = next; stack[sp++] = p - 1; }
+          if (x < sw - 1 && mask[p + 1] && !label[p + 1]) { label[p + 1] = next; stack[sp++] = p + 1; }
+          if (y > 0 && mask[p - sw] && !label[p - sw]) { label[p - sw] = next; stack[sp++] = p - sw; }
+          if (y < sh - 1 && mask[p + sw] && !label[p + sw]) { label[p + sw] = next; stack[sp++] = p + sw; }
+        }
+        found.push({ x0, y0, x1: x1 + 1, y1: y1 + 1, count });
+      }
+
+      const minSide = Math.max(20, Math.min(sw, sh) * 0.06);
+      const photos = mergeTouchingRects(
+        found.filter(r => (r.x1 - r.x0) >= minSide && (r.y1 - r.y0) >= minSide && r.count / rectArea(r) >= 0.5), 2);
+      // 縮小した座標を元の大きさに戻す（境目を切り落とさないよう1目盛り分広げる）
+      return photos.map(r => ({
+        x0: Math.max(0, bx + (r.x0 - 1) / k), y0: Math.max(0, by + (r.y0 - 1) / k),
+        x1: Math.min(canvas.width, bx + (r.x1 + 1) / k), y1: Math.min(canvas.height, by + (r.y1 + 1) / k)
+      }));
+    }
+
+    // 切り抜いた範囲の4辺に沿って印刷されている枠線（細い黒線）と、その外側の紙の余白を取り除く
+    // 写真の端がたまたま暗いだけの場所は、線の手前が紙の白でない・線が太すぎる、などで見分けて削らない
+    function trimFrameLines(canvas, r) {
+      const x0 = Math.max(0, Math.floor(r.x0)), y0 = Math.max(0, Math.floor(r.y0));
+      const w = Math.min(canvas.width, Math.ceil(r.x1)) - x0, h = Math.min(canvas.height, Math.ceil(r.y1)) - y0;
+      if (w < 40 || h < 40) return r;
+      const px = canvas.getContext('2d').getImageData(x0, y0, w, h).data;
+      const lum = new Uint8Array(w * h);
+      for (let i = 0, j = 0; i < lum.length; i++, j += 4) lum[i] = (px[j] * 299 + px[j + 1] * 587 + px[j + 2] * 114) / 1000 | 0;
+      const DARK = 100, LIGHT = 185;
+      const depthOf = (len) => Math.max(6, Math.round(len * 0.04));
+      const thick = Math.max(3, Math.round(Math.min(w, h) * 0.012));
+
+      // side: 0=上 1=下 2=左 3=右。t = 辺に沿った位置, d = 辺から内側への距離
+      const sideInfo = [
+        { along: w, inward: h, at: (t, d) => lum[d * w + t] },
+        { along: w, inward: h, at: (t, d) => lum[(h - 1 - d) * w + t] },
+        { along: h, inward: w, at: (t, d) => lum[t * w + d] },
+        { along: h, inward: w, at: (t, d) => lum[t * w + (w - 1 - d)] },
+      ];
+      const cuts = sideInfo.map(({ along, inward, at }) => {
+        const depth = Math.min(depthOf(inward), inward >> 2);
+        const t0 = Math.round(along * 0.1), t1 = Math.round(along * 0.9);
+        const ends = [];
+        let samples = 0;
+        for (let t = t0; t < t1; t++) {
+          samples++;
+          let start = -1, end = -1, mid = 0;
+          for (let d = 0; d < depth; d++) {
+            const v = at(t, d);
+            if (start < 0) {
+              if (v < DARK) start = d;
+              else if (v < LIGHT && ++mid > 2) break; // 線より手前に写真の中身がある → この位置に枠線はない（線のにじみ2pxまでは許す）
+            } else if (v >= DARK) { end = d; break; }
+          }
+          if (start >= 0 && end > start && end - start <= thick) ends.push(end);
+        }
+        if (samples > 0 && ends.length >= samples * 0.35) {
+          ends.sort((a, b) => a - b);
+          const p10 = ends[Math.floor(ends.length * 0.1)], p90 = ends[Math.floor(ends.length * 0.9)];
+          if (p90 - p10 <= Math.max(3, depth * 0.5)) return Math.min(depth, p90 + 1); // 線の内側＋にじみ1px
+        }
+        // 枠線がなければ、紙の白い余白だけを除く
+        let d = 0;
+        for (; d < depth; d++) {
+          let light = 0;
+          for (let t = t0; t < t1; t++) if (at(t, d) >= LIGHT + 30) light++;
+          if (light < (t1 - t0) * 0.97) break;
+        }
+        return d;
+      });
+      const [top, bottom, left, right] = cuts;
+      if (w - left - right < w * 0.5 || h - top - bottom < h * 0.5) return r;
+      return { x0: x0 + left, y0: y0 + top, x1: x0 + w - right, y1: y0 + h - bottom };
+    }
+
+    // 写真（画像）だけを描き、上に重ねた矢印・文字・線などは描かないキャンバスを用意する
+    // pdf.jsの描画先を包み、塗り・線・文字の命令だけを無視させる（画像の描画と切り抜き範囲の指定はそのまま）
+    function imagesOnlyContext(ctx) {
+      const SKIP = new Set(['fill', 'stroke', 'fillText', 'strokeText', 'fillRect', 'strokeRect']);
+      const noop = () => {};
+      return new Proxy(ctx, {
+        get(target, prop) {
+          if (SKIP.has(prop)) return noop;
+          const v = Reflect.get(target, prop, target);
+          return typeof v === 'function' ? v.bind(target) : v;
+        },
+        set(target, prop, value) { return Reflect.set(target, prop, value, target); }
+      });
+    }
+
+    function nameExtractedImages(results, pageCount) {
+      const digits = String(pageCount).length;
+      const perPage = {};
+      results.forEach(r => {
+        perPage[r.page] = (perPage[r.page] || 0) + 1;
+        r.name = `${extractorBaseName}_p${String(r.page).padStart(digits, '0')}_${String(perPage[r.page]).padStart(2, '0')}.${r.format.toLowerCase()}`;
+      });
+      return results;
+    }
+
+    // 各ページを画像にして、写真の範囲を上から順・左から順に切り抜く
+    async function cropPhotosFromPages(layout, onProgress) {
+      const results = [];
+      let seq = 0;
+      const total = layout.pages.length;
+      for (const info of layout.pages) {
+        if (info.groups.length === 0) { onProgress(info.num, total); continue; }
+        const page = await layout.pdf.getPage(info.num);
+        const wanted = Math.max(...info.groups.map(g => g.density || 0));
+        let scale = Math.min(EXTRACTOR_CROP_MAX_SCALE, Math.max(EXTRACTOR_CROP_MIN_SCALE, wanted || 3));
+        scale = Math.min(scale, Math.sqrt(EXTRACTOR_PAGE_MAX_PIXELS / (info.width * info.height)));
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(viewport.width));
+        canvas.height = Math.max(1, Math.round(viewport.height));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        // 画像だけを描く（写真に重ねた矢印・文字・枠線などのデータは描かない）
+        await page.render({ canvasContext: imagesOnlyContext(ctx), viewport, annotationMode: pdfjsLib.AnnotationMode.DISABLE }).promise;
+        page.cleanup();
+
+        const regions = [];
+        info.groups.forEach(g => {
+          const box = { x0: g.x0 * scale, y0: g.y0 * scale, x1: g.x1 * scale, y1: g.y1 * scale };
+          if (!g.scan) { regions.push(box); return; }
+          const found = detectPhotoRegions(canvas, box);
+          // ページいっぱいの写真1枚だけだった場合は、その画像全体を1枚として扱う
+          if (found.length === 1 && rectArea(found[0]) >= rectArea(box) * 0.85) regions.push(box);
+          else regions.push(...found.map(r => trimFrameLines(canvas, r))); // スキャンに写り込んだ枠線を除く
+        });
+
+        for (const r of sortReadingOrder(regions)) {
+          const x0 = Math.max(0, Math.floor(r.x0)), y0 = Math.max(0, Math.floor(r.y0));
+          const w = Math.min(canvas.width, Math.ceil(r.x1)) - x0, h = Math.min(canvas.height, Math.ceil(r.y1)) - y0;
+          if (w < 2 || h < 2) continue;
+          const out = document.createElement('canvas');
+          out.width = w; out.height = h;
+          out.getContext('2d').drawImage(canvas, x0, y0, w, h, 0, 0, w, h);
+          const blob = await new Promise(resolve => out.toBlob(resolve, 'image/jpeg', 0.92));
+          out.width = out.height = 0;
+          if (blob) results.push({ seq: seq++, page: info.num, width: w, height: h, format: 'JPG', blob });
+        }
+        canvas.width = canvas.height = 0;
+        onProgress(info.num, total);
+      }
+      return nameExtractedImages(results, layout.pages.length);
+    }
+
+    document.getElementById('extractor-mode-group').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-mode]');
+      if (!btn || isExtracting || btn.dataset.mode === extractorMode) return;
+      extractorMode = btn.dataset.mode;
+      try { localStorage.setItem('extractorMode', extractorMode); } catch (err) {}
+      updateExtractorModeButtons();
+      if (extractorFile) loadExtractorFile(extractorFile);
+    });
+    updateExtractorModeButtons();
+
     function releaseExtractorImages() {
       extractorImages.forEach(item => URL.revokeObjectURL(item.url));
       extractorImages = [];
@@ -3442,20 +3828,50 @@
       if (!window.PDFLib) { alert("PDFライブラリが読み込まれていません。インターネット接続を確認してください。"); return; }
 
       releaseExtractorImages();
+      extractorFile = file;
       extractorBaseName = file.name.replace(/\.[^/.]+$/, "") || 'pdf';
       extEls.filename.textContent = file.name;
+      setExtractorMethodNote('');
       isExtracting = true;
       extEls.progressStatus.textContent = 'PDFを解析中...';
       extEls.progressBar.style.width = '0%';
       extEls.listContainer.classList.remove('hidden');
       setExtractorDropZoneSlim(true);
       updateExtractorUI();
+      updateExtractorModeButtons();
 
       try {
-        const results = await extractPdfImages(await file.arrayBuffer(), (done, total) => {
-          extEls.progressStatus.textContent = `画像を取り出し中... (${done} / ${total})`;
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const progressFor = (label) => (done, total) => {
+          extEls.progressStatus.textContent = `${label}... (${done} / ${total})`;
           extEls.progressBar.style.width = `${Math.round(done / total * 100)}%`;
-        });
+        };
+        let results;
+        let note = '';
+        if (extractorMode === 'original') {
+          results = await extractPdfImages(bytes.slice(), progressFor('画像を取り出し中'));
+        } else {
+          extEls.progressStatus.textContent = 'ページの作りを調べています...';
+          const layout = await analyzePdfImageLayout(bytes.slice());
+          try {
+            if (extractorMode === 'crop' || layout.kind !== 'normal') {
+              results = await cropPhotosFromPages(layout, progressFor('ページから写真を切り抜き中'));
+              const how = extractorMode === 'crop' ? 'ページから写真を切り抜きました'
+                : layout.kind === 'scan' ? 'スキャンしたPDFと判断し、ページから写真を切り抜きました'
+                : '写真が細切れに保存されていたため、つなぎ合わせて切り抜きました';
+              const extra = layout.kind === 'scan'
+                ? '枠線は除いています。スキャンで写真と一体になった矢印は消せません。'
+                : '写真の上に重ねた矢印や文字は除いています。';
+              note = `${how}（上から順・左から順）。${extra}`;
+            } else {
+              results = await extractPdfImages(bytes.slice(), progressFor('画像を取り出し中'));
+              note = '画像を元の画質のまま取り出しました。';
+            }
+          } finally {
+            layout.pdf.destroy();
+          }
+        }
+        setExtractorMethodNote(note);
         extractorImages = results.map((r, i) => ({
           ...r,
           id: `img${i}`,
@@ -3465,7 +3881,7 @@
         }));
       } catch (err) {
         console.error("画像抽出エラー:", err);
-        const encrypted = err && /encrypt/i.test(String(err.message || err));
+        const encrypted = err && (err.name === 'PasswordException' || /encrypt|password/i.test(String(err.message || err)));
         alert(encrypted ? "パスワードで保護されたPDFからは画像を取り出せません。" : "PDFから画像を取り出す際にエラーが発生しました。");
         isExtracting = false;
         resetExtractor();
@@ -3473,11 +3889,15 @@
       }
       isExtracting = false;
       updateExtractorUI();
+      updateExtractorModeButtons();
     }
 
     function resetExtractor() {
       if (isExtracting) return;
       releaseExtractorImages();
+      extractorFile = null;
+      setExtractorMethodNote('');
+      updateExtractorModeButtons();
       extEls.fileInput.value = '';
       extEls.listContainer.classList.add('hidden');
       setExtractorDropZoneSlim(false);
