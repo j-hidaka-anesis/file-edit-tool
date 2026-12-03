@@ -82,6 +82,43 @@
     .resize-handle-tr { top: -7px; right: -7px; cursor: nesw-resize; }
     .resize-handle-tl { top: -7px; left: -7px; cursor: nwse-resize; }
 
+    /* 回転ハンドル（選択枠の上に出る丸） */
+    .rotate-handle {
+      position: absolute;
+      left: 50%;
+      top: -34px;
+      width: 16px;
+      height: 16px;
+      margin-left: -8px;
+      background-color: #6366f1;
+      border: 2px solid #ffffff;
+      border-radius: 50%;
+      z-index: 30;
+      cursor: grab;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+    .rotate-handle::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 14px;
+      width: 2px;
+      height: 18px;
+      margin-left: -1px;
+      background: #6366f1;
+      pointer-events: none;
+    }
+    .rotate-handle:hover { transform: scale(1.2); }
+
+    /* 自由線・直線 */
+    .annotation.annotation-draw { border: none; pointer-events: none !important; }
+    .annotation-draw svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+    .annotation-draw .draw-hit { pointer-events: stroke; cursor: grab; }
+    .annotation-draw .draw-handle { pointer-events: auto !important; }
+    .drawing-mode .page-container { cursor: crosshair; }
+    .drawing-mode .annotation, .drawing-mode .annotation * { pointer-events: none !important; }
+    .tool-active { background-color: #eef2ff !important; border-color: #6366f1 !important; color: #4338ca !important; box-shadow: 0 0 0 2px rgba(99,102,241,.25) !important; }
+
     /* D&Dゾーンのスタイル */
     #merger-drop-zone, #compressor-drop-zone, #converter-drop-zone, #extractor-drop-zone { transition: all 0.2s ease-in-out; }
 
@@ -189,8 +226,9 @@
           <span class="hidden sm:inline">PDF保存</span>
         </button>
       </div>
-      <span class="absolute -bottom-2 -right-4 text-[10px] font-bold text-slate-300 pointer-events-none">Ver.4.1</span>
     </div>
+    <!-- バージョン表示（ヘッダーの右上） -->
+    <span class="absolute top-[3px] right-3 text-[13px] leading-none font-bold text-slate-400 pointer-events-none">Ver.4.2</span>
   </header>
 
   <!-- ==================== メインコンテンツエリア ==================== -->
@@ -295,6 +333,21 @@
               </div>
               図形（四角）を追加
             </button>
+            <button id="draw-free-btn" disabled class="w-full bg-white hover:bg-indigo-50/50 text-slate-700 border border-slate-200 shadow-sm px-3 py-2.5 rounded-xl flex items-center justify-start gap-3 transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold hover:border-indigo-300 group">
+              <div class="bg-indigo-50 text-indigo-600 p-2 rounded-lg group-hover:bg-indigo-100 transition-colors">
+                <i data-lucide="pencil" class="w-4 h-4"></i>
+              </div>
+              自由線を描く
+            </button>
+            <button id="draw-line-btn" disabled class="w-full bg-white hover:bg-indigo-50/50 text-slate-700 border border-slate-200 shadow-sm px-3 py-2.5 rounded-xl flex items-center justify-start gap-3 transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold hover:border-indigo-300 group">
+              <div class="bg-indigo-50 text-indigo-600 p-2 rounded-lg group-hover:bg-indigo-100 transition-colors">
+                <i data-lucide="minus" class="w-4 h-4"></i>
+              </div>
+              直線を描く
+            </button>
+            <p id="draw-mode-hint" class="hidden text-[11px] leading-relaxed text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-lg px-2.5 py-2">
+              ページ上をドラッグして描きます。<br>直線は Shift で水平・垂直・45°。<br>Ctrl+Z で直前の線を取り消し。<br>終わるときはもう一度ボタンを押すか Esc。<br>線を動かすときは Esc で描画を終えてから、線をクリックしてドラッグ。
+            </p>
           </div>
         </div>
 
@@ -361,6 +414,40 @@
               <div>
                 <label class="block text-xs font-semibold text-slate-500 mb-1.5">高さ (px)</label>
                 <input type="number" id="prop-height" class="w-full border border-slate-200 rounded-lg p-2 text-sm focus:outline-none focus:border-indigo-500 bg-slate-50 focus:bg-white transition-colors" />
+              </div>
+              <div class="col-span-2">
+                <div class="flex justify-between items-center mb-2">
+                  <label class="block text-xs font-semibold text-slate-500">回転</label>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded" id="prop-rotation-val">0°</span>
+                    <button type="button" id="prop-rotation-reset" class="text-[11px] font-semibold text-slate-500 hover:text-indigo-600 border border-slate-200 rounded px-1.5 py-0.5">0°に戻す</button>
+                  </div>
+                </div>
+                <input type="range" id="prop-rotation" min="-180" max="180" step="1" class="w-full accent-indigo-600" />
+                <p class="text-[10px] text-slate-400 mt-1">上の丸いハンドルをドラッグしても回転できます（Shiftで15°刻み）</p>
+              </div>
+            </div>
+
+            <!-- ====== 自由線・直線用プロパティ ====== -->
+            <div id="prop-group-draw" class="space-y-4 hidden">
+              <p id="prop-draw-title" class="text-xs font-bold text-slate-600">ペンの設定</p>
+              <div>
+                <label class="block text-xs font-semibold text-slate-500 mb-1.5">線の色</label>
+                <div class="flex items-center gap-2">
+                  <button type="button" data-draw-color="#ffffff" class="draw-color-preset w-8 h-8 rounded-lg border border-slate-300 bg-white" title="白（消しゴム代わり）"></button>
+                  <button type="button" data-draw-color="#000000" class="draw-color-preset w-8 h-8 rounded-lg border border-slate-300 bg-black" title="黒"></button>
+                  <button type="button" data-draw-color="#ef4444" class="draw-color-preset w-8 h-8 rounded-lg border border-slate-300 bg-red-500" title="赤"></button>
+                  <div class="flex-1 h-8 border border-slate-200 rounded-lg overflow-hidden flex items-center">
+                    <input type="color" id="prop-draw-color" class="w-[150%] h-[150%] -ml-[25%] -mt-[25%] cursor-pointer bg-transparent" />
+                  </div>
+                </div>
+              </div>
+              <div>
+                <div class="flex justify-between items-center mb-2">
+                  <label class="block text-xs font-semibold text-slate-500">線の太さ</label>
+                  <span class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded" id="prop-draw-width-val">10px</span>
+                </div>
+                <input type="range" id="prop-draw-width" min="1" max="60" class="w-full accent-indigo-600" />
               </div>
             </div>
 
@@ -1081,7 +1168,14 @@
       lastClickTime: 0,
       resizingId: null,
       resizeDir: null,
-      resizeStart: { x: 0, y: 0, w: 0, h: 0, posX: 0, posY: 0 }
+      resizeStart: { x: 0, y: 0, w: 0, h: 0, posX: 0, posY: 0 },
+      rotatingId: null,
+      drawEdit: null,        // 線の端・拡大縮小・回転の操作中の情報
+      drawMode: null,       // null / 'free'（自由線） / 'line'（直線）
+      drawing: null,         // 描いている途中の線 { page, points:[{x,y}], svg, poly }
+      drawHistory: [],       // Ctrl+Z で取り消すための、描いた線の id
+      penColor: '#ffffff',   // 初期値は白（細かいものを塗りつぶして消す用途）
+      penWidth: 10
     };
 
     const els = {
@@ -1119,6 +1213,19 @@
       propStrokeWidth: document.getElementById('prop-stroke-width'),
       propStrokeWidthVal: document.getElementById('prop-stroke-width-val'),
       
+      propRotation: document.getElementById('prop-rotation'),
+      propRotationVal: document.getElementById('prop-rotation-val'),
+      propRotationReset: document.getElementById('prop-rotation-reset'),
+
+      drawFreeBtn: document.getElementById('draw-free-btn'),
+      drawLineBtn: document.getElementById('draw-line-btn'),
+      drawModeHint: document.getElementById('draw-mode-hint'),
+      propGroupDraw: document.getElementById('prop-group-draw'),
+      propDrawTitle: document.getElementById('prop-draw-title'),
+      propDrawColor: document.getElementById('prop-draw-color'),
+      propDrawWidth: document.getElementById('prop-draw-width'),
+      propDrawWidthVal: document.getElementById('prop-draw-width-val'),
+
       propFillColorWrapper: document.getElementById('prop-fill-color-wrapper'),
       propStrokeColorWrapper: document.getElementById('prop-stroke-color-wrapper'),
 
@@ -1173,6 +1280,8 @@
         state.currentScrollPage = 1;
         state.annotations = [];
         state.selectedId = null;
+        state.drawHistory = [];
+        setDrawMode(null);
         markEditorSaved();
 
         els.noPdfMsg.classList.add('hidden');
@@ -1181,6 +1290,8 @@
         
         els.addTextBtn.disabled = false;
         els.addShapeBtn.disabled = false;
+        els.drawFreeBtn.disabled = false;
+        els.drawLineBtn.disabled = false;
         els.addImageLabel.classList.remove('opacity-50', 'pointer-events-none');
         els.addImageInput.disabled = false;
         
@@ -1343,15 +1454,43 @@
 
     function updatePropertiesPanel() {
       const anno = state.annotations.find(a => a.id === state.selectedId);
+      // 描画モード中（何も選んでいない）は「ペンの設定」だけを表示する
+      if (!anno && state.drawMode) {
+        els.propEmpty.classList.add('hidden');
+        els.propPanel.classList.remove('hidden');
+        els.propGroupText.classList.add('hidden');
+        els.propGroupSize.classList.add('hidden');
+        els.propGroupShape.classList.add('hidden');
+        els.propGroupDraw.classList.remove('hidden');
+        els.propDeleteBtn.classList.add('hidden');
+        els.propDrawTitle.textContent = state.drawMode === 'line' ? 'ペンの設定（直線）' : 'ペンの設定（自由線）';
+        els.propDrawColor.value = state.penColor;
+        els.propDrawWidth.value = state.penWidth;
+        els.propDrawWidthVal.textContent = `${state.penWidth}px`;
+        return;
+      }
       if (anno) {
         els.propEmpty.classList.add('hidden');
         els.propPanel.classList.remove('hidden');
-        
+        els.propDeleteBtn.classList.remove('hidden');
+
         els.propGroupText.classList.toggle('hidden', anno.type !== 'text');
         els.propGroupSize.classList.toggle('hidden', anno.type !== 'image' && anno.type !== 'shape');
         els.propGroupShape.classList.toggle('hidden', anno.type !== 'shape');
+        els.propGroupDraw.classList.toggle('hidden', anno.type !== 'draw');
 
-        if (anno.type === 'text') {
+        if (anno.type === 'image' || anno.type === 'shape') {
+          const rot = Math.round(anno.rotation || 0);
+          els.propRotation.value = rot;
+          els.propRotationVal.textContent = `${rot}°`;
+        }
+
+        if (anno.type === 'draw') {
+          els.propDrawTitle.textContent = anno.kind === 'line' ? '直線' : '自由線';
+          els.propDrawColor.value = anno.color;
+          els.propDrawWidth.value = anno.strokeWidth;
+          els.propDrawWidthVal.textContent = `${anno.strokeWidth}px`;
+        } else if (anno.type === 'text') {
           els.propText.value = anno.text;
           els.propFontSize.value = anno.fontSize;
           els.propColor.value = anno.color;
@@ -1456,9 +1595,114 @@
           div.style.backgroundColor = anno.fillColor;
           div.style.border = `${anno.strokeWidth * state.scale}px solid ${anno.strokeColor === 'transparent' ? 'transparent' : anno.strokeColor}`;
           if (anno.shapeType === 'rect') div.style.borderRadius = '4px';
+
+        } else if (anno.type === 'draw') {
+          // 線の太さ分の余白を付けて表示する（座標はページ上の単位で保持）
+          const pad = anno.strokeWidth / 2;
+          div.classList.add('annotation-draw');
+          div.style.left = `${(anno.x - pad) * state.scale}px`;
+          div.style.top = `${(anno.y - pad) * state.scale}px`;
+          div.style.width = `${(anno.width + pad * 2) * state.scale}px`;
+          div.style.height = `${(anno.height + pad * 2) * state.scale}px`;
+          const svgNS = 'http://www.w3.org/2000/svg';
+          const svg = document.createElementNS(svgNS, 'svg');
+          svg.setAttribute('viewBox', `${-pad} ${-pad} ${anno.width + pad * 2} ${anno.height + pad * 2}`);
+          svg.setAttribute('width', '100%');
+          svg.setAttribute('height', '100%');
+          const pts = anno.points.map(p => `${p.x},${p.y}`).join(' ');
+          const line = document.createElementNS(svgNS, 'polyline');
+          line.setAttribute('points', pts);
+          line.setAttribute('fill', 'none');
+          line.setAttribute('stroke', anno.color);
+          line.setAttribute('stroke-width', anno.strokeWidth);
+          line.setAttribute('stroke-linecap', 'round');
+          line.setAttribute('stroke-linejoin', 'round');
+          svg.appendChild(line);
+          if (state.selectedId === anno.id) {
+            // 白い線でも選択中だと分かるよう、点線でなぞって表示する
+            const guide = document.createElementNS(svgNS, 'polyline');
+            guide.setAttribute('points', pts);
+            guide.setAttribute('fill', 'none');
+            guide.setAttribute('stroke', '#6366f1');
+            guide.setAttribute('stroke-width', 1.5 / state.scale);
+            guide.setAttribute('stroke-dasharray', `${4 / state.scale} ${3 / state.scale}`);
+            svg.appendChild(guide);
+          }
+          // クリックしやすいよう、見えない太めの線で当たり判定を取る
+          const hit = document.createElementNS(svgNS, 'polyline');
+          hit.setAttribute('points', pts);
+          hit.setAttribute('fill', 'none');
+          hit.setAttribute('stroke', 'transparent');
+          hit.setAttribute('stroke-width', Math.max(anno.strokeWidth, 12 / state.scale));
+          hit.setAttribute('stroke-linecap', 'round');
+          hit.setAttribute('stroke-linejoin', 'round');
+          hit.setAttribute('class', 'draw-hit');
+          svg.appendChild(hit);
+          div.appendChild(svg);
+          div.classList.remove('scale-105'); // ドラッグ中に線の位置が揺れないように
+
+          if (state.selectedId === anno.id && !state.drawMode) {
+            const startEdit = (e, extra) => {
+              e.stopPropagation();
+              e.preventDefault();
+              state.drawEdit = Object.assign({
+                id: anno.id, startX: e.clientX, startY: e.clientY,
+                orig: anno.points.map(q => ({ x: anno.x + q.x, y: anno.y + q.y })),
+                box: { x: anno.x, y: anno.y, w: anno.width, h: anno.height }
+              }, extra);
+            };
+            if (anno.kind === 'line') {
+              // 直線：両端のハンドルで長さ・向きを変える
+              anno.points.forEach((q, idx) => {
+                const h = document.createElement('div');
+                h.className = 'resize-handle draw-handle';
+                h.style.left = `${(q.x + pad) * state.scale - 7}px`;
+                h.style.top = `${(q.y + pad) * state.scale - 7}px`;
+                h.style.cursor = 'move';
+                h.title = '端をドラッグして長さ・向きを変更（Shiftで水平・垂直・45°）';
+                h.addEventListener('mousedown', (e) => startEdit(e, { mode: 'endpoint', idx }));
+                div.appendChild(h);
+              });
+              // 直線も上の丸で回転できる（中心を軸に回す）
+              const lrh = document.createElement('div');
+              lrh.className = 'rotate-handle draw-handle';
+              lrh.title = 'ドラッグで回転（Shiftで15°刻み）';
+              lrh.addEventListener('mousedown', (e) => startEdit(e, { mode: 'rotate' }));
+              div.appendChild(lrh);
+            } else {
+              // 自由線：四隅で拡大・縮小、上の丸で回転
+              ['br', 'bl', 'tr', 'tl'].forEach(dir => {
+                const h = document.createElement('div');
+                h.className = `resize-handle resize-handle-${dir} draw-handle`;
+                h.addEventListener('mousedown', (e) => startEdit(e, { mode: 'scale', dir }));
+                div.appendChild(h);
+              });
+              const rh = document.createElement('div');
+              rh.className = 'rotate-handle draw-handle';
+              rh.title = 'ドラッグで回転（Shiftで15°刻み）';
+              rh.addEventListener('mousedown', (e) => startEdit(e, { mode: 'rotate' }));
+              div.appendChild(rh);
+            }
+          }
+        }
+
+        // 図形・画像の回転（中心を軸に回す）
+        if ((anno.type === 'image' || anno.type === 'shape') && anno.rotation) {
+          div.style.transformOrigin = 'center center';
+          div.style.transform = `rotate(${anno.rotation}deg)`;
         }
 
         if (state.selectedId === anno.id && (anno.type === 'image' || anno.type === 'shape')) {
+          const rotHandle = document.createElement('div');
+          rotHandle.className = 'rotate-handle';
+          rotHandle.title = 'ドラッグで回転（Shiftで15°刻み）';
+          rotHandle.addEventListener('mousedown', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            state.rotatingId = anno.id;
+          });
+          div.appendChild(rotHandle);
+
           const dirs = ['br', 'bl', 'tr', 'tl'];
           dirs.forEach(dir => {
             const handle = document.createElement('div');
@@ -1507,8 +1751,12 @@
           }
 
           if (state.editingId === anno.id) return;
-          const elementRect = div.getBoundingClientRect();
-          state.dragOffset = { x: e.clientX - elementRect.left, y: e.clientY - elementRect.top };
+          // 回転していても位置がずれないよう、ページ上の座標で「つかんだ位置」を覚える
+          const pageRect = document.getElementById(`page-wrapper-${pageNum}`).getBoundingClientRect();
+          state.dragOffset = {
+            x: (e.clientX - pageRect.left) / state.scale - anno.x,
+            y: (e.clientY - pageRect.top) / state.scale - anno.y
+          };
           state.draggingId = anno.id;
           renderAnnotationsForPage(pageNum);
         });
@@ -1694,6 +1942,21 @@
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
       if (state.editingId !== null) return;
 
+      // 矢印キーで選択中の要素を少しずつ動かす（Shiftで10px）
+      if (state.selectedId && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        const anno = state.annotations.find(a => a.id === state.selectedId);
+        if (anno) {
+          e.preventDefault();
+          const step = (e.shiftKey ? 10 : 1) / state.scale;
+          if (e.key === 'ArrowUp') anno.y -= step;
+          if (e.key === 'ArrowDown') anno.y += step;
+          if (e.key === 'ArrowLeft') anno.x -= step;
+          if (e.key === 'ArrowRight') anno.x += step;
+          renderAnnotationsForPage(anno.page);
+        }
+        return;
+      }
+
       if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedId) {
         const anno = state.annotations.find(a => a.id === state.selectedId);
         if(anno) {
@@ -1710,32 +1973,126 @@
         const anno = state.annotations.find(a => a.id === state.resizingId);
         if (!anno) return;
 
-        const dx = (e.clientX - state.resizeStart.x) / state.scale;
-        const dy = (e.clientY - state.resizeStart.y) / state.scale;
+        const s = state.resizeStart;
+        const rdx = (e.clientX - s.x) / state.scale;
+        const rdy = (e.clientY - s.y) / state.scale;
 
-        let newW = state.resizeStart.w;
-        let newH = state.resizeStart.h;
-        let newX = state.resizeStart.posX;
-        let newY = state.resizeStart.posY;
+        // 回転している場合は、マウスの動きを図形の向きに合わせて考える
+        const th = (anno.rotation || 0) * Math.PI / 180;
+        const cos = Math.cos(th), sin = Math.sin(th);
+        const dx = rdx * cos + rdy * sin;
+        const dy = -rdx * sin + rdy * cos;
 
-        if (state.resizeDir.includes('r')) newW = Math.max(10, state.resizeStart.w + dx);
-        if (state.resizeDir.includes('l')) {
-          newW = Math.max(10, state.resizeStart.w - dx);
-          if (newW > 10) newX = state.resizeStart.posX + dx;
-        }
-        if (state.resizeDir.includes('b')) newH = Math.max(10, state.resizeStart.h + dy);
-        if (state.resizeDir.includes('t')) {
-          newH = Math.max(10, state.resizeStart.h - dy);
-          if (newH > 10) newY = state.resizeStart.posY + dy;
-        }
+        const isR = state.resizeDir.includes('r');
+        const isB = state.resizeDir.includes('b');
+        const newW = Math.max(10, s.w + (isR ? dx : -dx));
+        const newH = Math.max(10, s.h + (isB ? dy : -dy));
+
+        // つかんだ角の反対側の角が動かないように位置を決める
+        const ax = isR ? -s.w / 2 : s.w / 2;
+        const ay = isB ? -s.h / 2 : s.h / 2;
+        const cx0 = s.posX + s.w / 2, cy0 = s.posY + s.h / 2;
+        const anchorX = cx0 + ax * cos - ay * sin;
+        const anchorY = cy0 + ax * sin + ay * cos;
+        const nax = isR ? -newW / 2 : newW / 2;
+        const nay = isB ? -newH / 2 : newH / 2;
+        const cx = anchorX - (nax * cos - nay * sin);
+        const cy = anchorY - (nax * sin + nay * cos);
 
         anno.width = newW;
         anno.height = newH;
-        anno.x = newX;
-        anno.y = newY;
+        anno.x = cx - newW / 2;
+        anno.y = cy - newH / 2;
 
         renderAnnotationsForPage(anno.page);
         if (state.selectedId === anno.id) updatePropertiesPanel();
+        return;
+      }
+
+      if (state.drawEdit) {
+        const ed = state.drawEdit;
+        const anno = state.annotations.find(a => a.id === ed.id);
+        const wrapper = anno && document.getElementById(`page-wrapper-${anno.page}`);
+        if (!anno || !wrapper) return;
+        const rect = wrapper.getBoundingClientRect();
+        const mx = (e.clientX - rect.left) / state.scale;
+        const my = (e.clientY - rect.top) / state.scale;
+        const b = ed.box;
+        let abs;
+        if (ed.mode === 'endpoint') {
+          abs = ed.orig.map(q => ({ x: q.x, y: q.y }));
+          let p = { x: mx, y: my };
+          if (e.shiftKey) {
+            const o = abs[1 - ed.idx];
+            const ang = Math.round(Math.atan2(p.y - o.y, p.x - o.x) / (Math.PI / 4)) * (Math.PI / 4);
+            const len = Math.hypot(p.x - o.x, p.y - o.y);
+            p = { x: o.x + Math.cos(ang) * len, y: o.y + Math.sin(ang) * len };
+          }
+          abs[ed.idx] = p;
+        } else if (ed.mode === 'scale') {
+          const dx = (e.clientX - ed.startX) / state.scale;
+          const dy = (e.clientY - ed.startY) / state.scale;
+          const isR = ed.dir.includes('r'), isB = ed.dir.includes('b');
+          const newW = Math.max(5, b.w + (isR ? dx : -dx));
+          const newH = Math.max(5, b.h + (isB ? dy : -dy));
+          const sx = b.w > 0.5 ? newW / b.w : 1;
+          const sy = b.h > 0.5 ? newH / b.h : 1;
+          // つかんだ角の反対側を固定して拡大・縮小する
+          const nx = isR ? b.x : b.x + b.w - b.w * sx;
+          const ny = isB ? b.y : b.y + b.h - b.h * sy;
+          abs = ed.orig.map(q => ({ x: nx + (q.x - b.x) * sx, y: ny + (q.y - b.y) * sy }));
+        } else {
+          const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+          const a0 = Math.atan2((ed.startY - rect.top) / state.scale - cy, (ed.startX - rect.left) / state.scale - cx);
+          let deg = (Math.atan2(my - cy, mx - cx) - a0) * 180 / Math.PI;
+          if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+          const t = deg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+          abs = ed.orig.map(q => ({ x: cx + (q.x - cx) * c - (q.y - cy) * s, y: cy + (q.x - cx) * s + (q.y - cy) * c }));
+        }
+        setDrawPoints(anno, abs);
+        renderAnnotationsForPage(anno.page);
+        return;
+      }
+
+      if (state.rotatingId) {
+        const anno = state.annotations.find(a => a.id === state.rotatingId);
+        const wrapper = anno && document.getElementById(`page-wrapper-${anno.page}`);
+        if (!anno || !wrapper) return;
+        const rect = wrapper.getBoundingClientRect();
+        const cx = rect.left + (anno.x + anno.width / 2) * state.scale;
+        const cy = rect.top + (anno.y + anno.height / 2) * state.scale;
+        // ハンドルは図形の真上にあるので、真上方向を 0° とする
+        let deg = Math.atan2(e.clientY - cy, e.clientX - cx) * 180 / Math.PI + 90;
+        if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+        deg = ((Math.round(deg) + 180) % 360 + 360) % 360 - 180; // -180〜179 にそろえる
+        anno.rotation = deg;
+        renderAnnotationsForPage(anno.page);
+        if (state.selectedId === anno.id) updatePropertiesPanel();
+        return;
+      }
+
+      if (state.drawing) {
+        const d = state.drawing;
+        const wrapper = document.getElementById(`page-wrapper-${d.page}`);
+        if (!wrapper) return;
+        const rect = wrapper.getBoundingClientRect();
+        let p = { x: (e.clientX - rect.left) / state.scale, y: (e.clientY - rect.top) / state.scale };
+        if (state.drawMode === 'line') {
+          if (e.shiftKey) {
+            // 水平・垂直・45° に固定
+            const st = d.points[0];
+            const ang = Math.atan2(p.y - st.y, p.x - st.x);
+            const snap = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
+            const len = Math.hypot(p.x - st.x, p.y - st.y);
+            p = { x: st.x + Math.cos(snap) * len, y: st.y + Math.sin(snap) * len };
+          }
+          d.points[1] = p;
+        } else {
+          const last = d.points[d.points.length - 1];
+          if (Math.hypot(p.x - last.x, p.y - last.y) < 0.8) return; // 細かすぎる点は省く
+          d.points.push(p);
+        }
+        d.poly.setAttribute('points', d.points.map(q => `${q.x},${q.y}`).join(' '));
         return;
       }
 
@@ -1746,14 +2103,25 @@
       if (!wrapper) return;
 
       const rect = wrapper.getBoundingClientRect();
-      const newX = (e.clientX - rect.left - state.dragOffset.x) / state.scale;
-      const newY = (e.clientY - rect.top - state.dragOffset.y) / state.scale;
+      const newX = (e.clientX - rect.left) / state.scale - state.dragOffset.x;
+      const newY = (e.clientY - rect.top) / state.scale - state.dragOffset.y;
       anno.x = newX; anno.y = newY; 
       renderAnnotationsForPage(anno.page);
     });
 
     window.addEventListener('mouseup', () => {
-      if (state.resizingId) { 
+      if (state.drawEdit) {
+        const anno = state.annotations.find(a => a.id === state.drawEdit.id);
+        state.drawEdit = null;
+        if (anno) renderAnnotationsForPage(anno.page);
+      }
+      if (state.rotatingId) {
+        const anno = state.annotations.find(a => a.id === state.rotatingId);
+        state.rotatingId = null;
+        if (anno) renderAnnotationsForPage(anno.page);
+      }
+      if (state.drawing) finishDrawing();
+      if (state.resizingId) {
         const anno = state.annotations.find(a => a.id === state.resizingId);
         state.resizingId = null; 
         state.resizeDir = null;
@@ -1764,6 +2132,154 @@
         state.draggingId = null; 
         if(anno) renderAnnotationsForPage(anno.page); 
       }
+    });
+
+    // ===== 自由線・直線 =====
+    function setDrawMode(mode) {
+      if (state.drawing) finishDrawing();
+      state.drawMode = mode;
+      els.mainArea.classList.toggle('drawing-mode', !!mode);
+      els.drawFreeBtn.classList.toggle('tool-active', mode === 'free');
+      els.drawLineBtn.classList.toggle('tool-active', mode === 'line');
+      els.drawModeHint.classList.toggle('hidden', !mode);
+      if (mode && state.selectedId) {
+        const prev = state.annotations.find(a => a.id === state.selectedId);
+        state.selectedId = null;
+        if (prev) renderAnnotationsForPage(prev.page);
+      }
+      updatePropertiesPanel();
+    }
+
+    els.drawFreeBtn.addEventListener('click', () => setDrawMode(state.drawMode === 'free' ? null : 'free'));
+    els.drawLineBtn.addEventListener('click', () => setDrawMode(state.drawMode === 'line' ? null : 'line'));
+    // 他のツールを使ったら描画モードは終える
+    [els.addTextBtn, els.addShapeBtn].forEach(b => b.addEventListener('click', () => { if (state.drawMode) setDrawMode(null); }, true));
+    els.addImageInput.addEventListener('click', () => { if (state.drawMode) setDrawMode(null); });
+
+    els.mainArea.addEventListener('mousedown', (e) => {
+      if (!state.drawMode || e.button !== 0) return;
+      const wrapper = e.target.closest && e.target.closest('.page-container');
+      if (!wrapper) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const page = parseInt(wrapper.dataset.pageNum, 10);
+      const rect = wrapper.getBoundingClientRect();
+      const p = { x: (e.clientX - rect.left) / state.scale, y: (e.clientY - rect.top) / state.scale };
+
+      // 描いている途中の線をプレビュー表示する
+      const container = document.getElementById(`annotations-container-${page}`);
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('viewBox', `0 0 ${rect.width / state.scale} ${rect.height / state.scale}`);
+      svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:40;';
+      const poly = document.createElementNS(svgNS, 'polyline');
+      poly.setAttribute('fill', 'none');
+      poly.setAttribute('stroke', state.penColor);
+      poly.setAttribute('stroke-width', state.penWidth);
+      poly.setAttribute('stroke-linecap', 'round');
+      poly.setAttribute('stroke-linejoin', 'round');
+      // 白い線でも描いている場所が分かるよう、細い輪郭を重ねる
+      const outline = poly.cloneNode();
+      outline.setAttribute('stroke', '#6366f1');
+      outline.setAttribute('stroke-width', 1 / state.scale);
+      outline.setAttribute('stroke-dasharray', `${4 / state.scale} ${3 / state.scale}`);
+      svg.appendChild(poly);
+      svg.appendChild(outline);
+      container.appendChild(svg);
+
+      const points = state.drawMode === 'line' ? [p, p] : [p];
+      state.drawing = { page, points, svg, poly: { setAttribute: (k, v) => { poly.setAttribute(k, v); outline.setAttribute(k, v); } } };
+      state.drawing.poly.setAttribute('points', points.map(q => `${q.x},${q.y}`).join(' '));
+    }, true);
+
+    function finishDrawing() {
+      const d = state.drawing;
+      state.drawing = null;
+      if (!d) return;
+      if (d.svg && d.svg.parentNode) d.svg.parentNode.removeChild(d.svg);
+
+      let pts = d.points.slice();
+      const isLine = state.drawMode === 'line';
+      if (isLine && Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) < 1) return; // クリックだけなら直線は作らない
+      if (pts.length === 1) pts.push({ x: pts[0].x + 0.01, y: pts[0].y }); // クリックだけの自由線は「点」にする
+
+      const xs = pts.map(q => q.x), ys = pts.map(q => q.y);
+      const minX = Math.min(...xs), minY = Math.min(...ys);
+      const newAnno = {
+        id: Date.now().toString() + Math.random().toString(36).slice(2, 6),
+        type: 'draw', kind: isLine ? 'line' : 'free', page: d.page,
+        x: minX, y: minY,
+        width: Math.max(...xs) - minX, height: Math.max(...ys) - minY,
+        points: pts.map(q => ({ x: q.x - minX, y: q.y - minY })),
+        color: state.penColor, strokeWidth: state.penWidth
+      };
+      state.annotations.push(newAnno);
+      state.drawHistory.push(newAnno.id);
+      renderAnnotationsForPage(d.page);
+    }
+
+    // 線の点（ページ上の座標）から、位置・大きさ・相対座標を作り直す
+    function setDrawPoints(anno, abs) {
+      const xs = abs.map(q => q.x), ys = abs.map(q => q.y);
+      const minX = Math.min(...xs), minY = Math.min(...ys);
+      anno.x = minX;
+      anno.y = minY;
+      anno.width = Math.max(...xs) - minX;
+      anno.height = Math.max(...ys) - minY;
+      anno.points = abs.map(q => ({ x: q.x - minX, y: q.y - minY }));
+    }
+
+    function undoLastDrawing() {
+      while (state.drawHistory.length) {
+        const id = state.drawHistory.pop();
+        const anno = state.annotations.find(a => a.id === id);
+        if (!anno) continue; // すでに削除済みなら次へ
+        state.annotations = state.annotations.filter(a => a.id !== id);
+        if (state.selectedId === id) state.selectedId = null;
+        updateUI();
+        renderAnnotationsForPage(anno.page);
+        return;
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (currentTab !== 'editor' || state.editingId !== null) return;
+      if (e.key === 'Escape' && state.drawMode) { setDrawMode(null); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+        if (['TEXTAREA'].includes(e.target.tagName) || (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'color' && e.target.type !== 'checkbox')) return;
+        if (state.drawHistory.length) { e.preventDefault(); undoLastDrawing(); }
+      }
+    });
+
+    // 回転のプロパティ
+    els.propRotation.addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      updateAnnoProperty('rotation', v);
+      els.propRotationVal.textContent = `${v}°`;
+    });
+    els.propRotationReset.addEventListener('click', () => {
+      updateAnnoProperty('rotation', 0);
+      els.propRotation.value = 0;
+      els.propRotationVal.textContent = '0°';
+    });
+
+    // 線の色・太さ（線を選んでいればその線に、描画モード中ならペンに反映）
+    function setDrawColor(color) {
+      const anno = state.annotations.find(a => a.id === state.selectedId);
+      if (anno && anno.type === 'draw') updateAnnoProperty('color', color);
+      else state.penColor = color;
+      els.propDrawColor.value = color;
+    }
+    els.propDrawColor.addEventListener('input', (e) => setDrawColor(e.target.value));
+    document.querySelectorAll('.draw-color-preset').forEach(btn => {
+      btn.addEventListener('click', () => setDrawColor(btn.dataset.drawColor));
+    });
+    els.propDrawWidth.addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      const anno = state.annotations.find(a => a.id === state.selectedId);
+      if (anno && anno.type === 'draw') updateAnnoProperty('strokeWidth', v);
+      else state.penWidth = v;
+      els.propDrawWidthVal.textContent = `${v}px`;
     });
 
     els.mainArea.addEventListener('mousedown', (e) => {
@@ -1830,26 +2346,48 @@
               const offsetY = scaledFontSize * 0.18;
               lines.forEach((line, index) => { context.fillText(line, scaledX, scaledY + offsetY + (index * lineHeight)); });
             
-            } else if (anno.type === 'image') {
-              try {
-                const img = await loadImageAsync(anno.dataUrl);
-                context.drawImage(img, scaledX, scaledY, anno.width * exportScale, anno.height * exportScale);
-              } catch (err) { console.error("画像描画エラー", err); }
-              
-            } else if (anno.type === 'shape') {
+            } else if (anno.type === 'image' || anno.type === 'shape') {
               const scaledW = anno.width * exportScale;
               const scaledH = anno.height * exportScale;
-              
-              if (anno.fillColor !== 'transparent') {
-                context.fillStyle = anno.fillColor;
-                context.fillRect(scaledX, scaledY, scaledW, scaledH);
+              // 中心を軸に回転させてから、中心を原点にして描く
+              context.save();
+              context.translate(scaledX + scaledW / 2, scaledY + scaledH / 2);
+              if (anno.rotation) context.rotate(anno.rotation * Math.PI / 180);
+              const lx = -scaledW / 2, ly = -scaledH / 2;
+
+              if (anno.type === 'image') {
+                try {
+                  const img = await loadImageAsync(anno.dataUrl);
+                  context.drawImage(img, lx, ly, scaledW, scaledH);
+                } catch (err) { console.error("画像描画エラー", err); }
+              } else {
+                if (anno.fillColor !== 'transparent') {
+                  context.fillStyle = anno.fillColor;
+                  context.fillRect(lx, ly, scaledW, scaledH);
+                }
+                if (anno.strokeWidth > 0 && anno.strokeColor !== 'transparent') {
+                  context.strokeStyle = anno.strokeColor;
+                  context.lineWidth = anno.strokeWidth * exportScale;
+                  const offset = context.lineWidth / 2;
+                  context.strokeRect(lx + offset, ly + offset, scaledW - (offset*2), scaledH - (offset*2));
+                }
               }
-              if (anno.strokeWidth > 0 && anno.strokeColor !== 'transparent') {
-                context.strokeStyle = anno.strokeColor;
-                context.lineWidth = anno.strokeWidth * exportScale;
-                const offset = context.lineWidth / 2;
-                context.strokeRect(scaledX + offset, scaledY + offset, scaledW - (offset*2), scaledH - (offset*2));
-              }
+              context.restore();
+
+            } else if (anno.type === 'draw') {
+              context.save();
+              context.strokeStyle = anno.color;
+              context.lineWidth = anno.strokeWidth * exportScale;
+              context.lineCap = 'round';
+              context.lineJoin = 'round';
+              context.beginPath();
+              anno.points.forEach((p, idx) => {
+                const px = (anno.x + p.x) * exportScale;
+                const py = (anno.y + p.y) * exportScale;
+                if (idx === 0) context.moveTo(px, py); else context.lineTo(px, py);
+              });
+              context.stroke();
+              context.restore();
             }
           }
 
