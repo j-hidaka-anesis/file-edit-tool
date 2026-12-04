@@ -193,7 +193,7 @@
         <div class="flex items-center gap-2"><i data-lucide="home" class="w-4 h-4"></i> ホーム</div>
       </button>
       <button id="tab-merger" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200 text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 whitespace-nowrap">
-        <div class="flex items-center gap-2"><i data-lucide="layers" class="w-4 h-4"></i> PDFファイル結合</div>
+        <div class="flex items-center gap-2"><i data-lucide="layers" class="w-4 h-4"></i> PDF結合</div>
       </button>
       <button id="tab-editor" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200 text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 whitespace-nowrap">
         <div class="flex items-center gap-2"><i data-lucide="file-edit" class="w-4 h-4"></i> PDF編集</div>
@@ -238,14 +238,14 @@
     <div id="view-home" class="absolute inset-0 bg-slate-50 flex-col items-center justify-start p-6 pt-4 md:pt-6 overflow-y-auto z-10 flex">
       <div class="max-w-6xl w-full py-4">
         <div class="flex flex-wrap justify-center gap-8">
-          <!-- PDFファイル結合カード -->
+          <!-- PDF結合カード -->
           <button onclick="switchTab('merger')" class="group relative bg-white rounded-3xl shadow-sm hover:shadow-2xl transition-all duration-300 p-8 sm:p-10 flex flex-col items-center text-center border border-slate-200 hover:border-blue-300 overflow-hidden w-full md:w-[calc((100%-2rem)/2)] lg:w-[calc((100%-4rem)/3)] min-h-[300px] justify-center hover:-translate-y-1">
             <div class="absolute inset-0 bg-gradient-to-br from-blue-50/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
             <div class="relative z-10 flex flex-col items-center">
               <div class="w-28 h-28 bg-blue-100 text-blue-600 rounded-[1.75rem] flex items-center justify-center mb-7 group-hover:scale-110 transition-transform shadow-inner">
                 <i data-lucide="layers" class="w-14 h-14"></i>
               </div>
-              <h3 class="text-2xl font-bold text-slate-800 whitespace-nowrap group-hover:text-blue-700 transition-colors tracking-tight">PDFファイル結合</h3>
+              <h3 class="text-2xl font-bold text-slate-800 whitespace-nowrap group-hover:text-blue-700 transition-colors tracking-tight">PDF結合</h3>
             </div>
           </button>
 
@@ -505,7 +505,7 @@
             <div class="bg-slate-50 group-hover:bg-indigo-100 p-6 rounded-full shadow-inner mb-6 transition-colors">
               <i data-lucide="file-edit" class="w-12 h-12 text-slate-400 group-hover:text-indigo-600 transition-colors"></i>
             </div>
-            <p class="text-xl font-bold text-slate-700 group-hover:text-indigo-700 mb-2">編集するPDFを開く</p>
+            <p class="text-xl font-bold text-slate-700 group-hover:text-indigo-700 mb-2">PDFを開く</p>
             <p class="text-sm font-medium text-slate-400 group-hover:text-indigo-500">または、ファイルをここにドラッグ＆ドロップ</p>
             <input type="file" id="center-upload-input" accept="application/pdf" class="hidden" />
           </label>
@@ -540,14 +540,14 @@
       </main>
     </div>
 
-    <!-- ------------------ 2. PDFファイル結合ビュー ------------------ -->
+    <!-- ------------------ 2. PDF結合ビュー ------------------ -->
     <div id="view-merger" class="absolute inset-0 bg-slate-50 overflow-y-auto hidden">
       <div class="p-4 sm:px-8 sm:py-4">
         <div class="max-w-[1600px] mx-auto space-y-6 pb-12">
           
           <div class="text-center space-y-3">
-            <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight">PDFをひとつにまとめる</h2>
-            <p class="text-slate-500 font-medium">複数のPDFファイルを結合します。順番やページ範囲の指定も可能です。</p>
+            <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight">PDFを1つにまとめる</h2>
+            <p class="text-slate-500 font-medium">複数のPDFを結合します。ページ範囲の指定も可能です。</p>
           </div>
 
           <div id="merger-error-alert" class="hidden bg-red-50 text-red-700 p-4 rounded-2xl flex items-start gap-3 border border-red-200 shadow-sm animate-in fade-in slide-in-from-top-4">
@@ -565,10 +565,10 @@
             <input type="file" id="merger-file-input" multiple accept="application/pdf" class="hidden" />
             <div id="merger-drop-zone-content" class="relative z-10 flex flex-col items-center justify-center space-y-5 pointer-events-none transition-all duration-300">
               <div id="merger-drop-zone-icon" class="p-6 rounded-3xl bg-slate-100 text-slate-400 group-hover:bg-blue-100 group-hover:text-blue-600 transition-all duration-300 shadow-inner group-hover:scale-110 group-hover:-translate-y-1">
-                <i id="merger-drop-zone-icon-svg" data-lucide="upload-cloud" class="w-12 h-12 transition-all duration-300"></i>
+                <i id="merger-drop-zone-icon-svg" data-lucide="layers" class="w-12 h-12 transition-all duration-300"></i>
               </div>
               <div id="merger-drop-zone-text-container" class="space-y-1 text-center transition-all duration-300">
-                <p id="merger-drop-zone-text-title" class="text-xl font-bold text-slate-700 group-hover:text-blue-700 transition-colors">結合するPDFを選択</p>
+                <p id="merger-drop-zone-text-title" class="text-xl font-bold text-slate-700 group-hover:text-blue-700 transition-colors">PDFを選択</p>
                 <p id="merger-drop-zone-text-sub" class="text-sm font-medium text-slate-400 transition-all duration-300 block">または、ここにファイルをドラッグ＆ドロップ</p>
               </div>
             </div>
@@ -637,7 +637,7 @@
 
           <div class="text-center space-y-3">
             <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight">PDFのページを編成</h2>
-            <p class="text-slate-500 font-medium">ページの並べ替え・回転・削除・複製・白紙ページの追加ができます。複数のPDFを読み込んで1つにまとめることもできます。</p>
+            <p class="text-slate-500 font-medium">ページの並べ替えができます。複数のPDFを読み込んで1つにまとめることもできます。</p>
           </div>
 
           <div id="organizer-success-alert" class="hidden bg-emerald-50 text-emerald-700 p-4 rounded-2xl flex items-start gap-3 border border-emerald-200 shadow-sm">
@@ -653,7 +653,7 @@
                 <i data-lucide="layout-grid" class="w-12 h-12"></i>
               </div>
               <div class="space-y-1 text-center">
-                <p id="organizer-drop-zone-title" class="text-xl font-bold text-slate-700 group-hover:text-cyan-700 transition-colors">編成するPDFを選択</p>
+                <p id="organizer-drop-zone-title" class="text-xl font-bold text-slate-700 group-hover:text-cyan-700 transition-colors">PDFを選択</p>
                 <p class="text-sm font-medium text-slate-400">または、ここにファイルをドラッグ＆ドロップ（複数可）</p>
               </div>
             </div>
@@ -733,8 +733,8 @@
         <div class="max-w-[1600px] mx-auto space-y-6 pb-12">
           
           <div class="text-center space-y-3">
-            <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight">PDFのファイルサイズを軽量化</h2>
-            <p class="text-slate-500 font-medium">文字や図形はそのまま、写真などの画像だけを最適化して画質を保ったまま圧縮します。</p>
+            <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight">PDFのファイルサイズを圧縮</h2>
+            <p class="text-slate-500 font-medium">写真等の画像だけを圧縮して、ファイルサイズを軽量化します。</p>
           </div>
 
           <!-- ドロップゾーン -->
@@ -746,7 +746,7 @@
                 <i data-lucide="file-down" class="w-12 h-12 transition-all duration-300"></i>
               </div>
               <div class="space-y-1 text-center transition-all duration-300">
-                <p class="text-xl font-bold text-slate-700 group-hover:text-violet-700 transition-colors">圧縮するPDFを選択</p>
+                <p class="text-xl font-bold text-slate-700 group-hover:text-violet-700 transition-colors">PDFを選択</p>
                 <p class="text-sm font-medium text-slate-400 transition-all duration-300 block">または、ここにファイルをドラッグ＆ドロップ</p>
               </div>
             </div>
@@ -921,7 +921,7 @@
 
           <div class="text-center space-y-3">
             <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight">HEIC画像をJPGに変換</h2>
-            <p class="text-slate-500 font-medium">iPhoneなどで撮影したHEIC/HEIF画像を、どこでも開けるJPGに変換します。複数ファイルの一括変換も可能です。</p>
+            <p class="text-slate-500 font-medium">HEIC/HEIF画像をJPGに変換します。複数ファイルの一括変換も可能です。</p>
           </div>
 
           <!-- ドロップゾーン -->
@@ -933,7 +933,7 @@
                 <i id="converter-drop-zone-icon-svg" data-lucide="image" class="w-12 h-12 transition-all duration-300"></i>
               </div>
               <div id="converter-drop-zone-text-container" class="space-y-1 text-center transition-all duration-300">
-                <p id="converter-drop-zone-text-title" class="text-xl font-bold text-slate-700 group-hover:text-emerald-700 transition-colors">変換するHEIC画像を選択</p>
+                <p id="converter-drop-zone-text-title" class="text-xl font-bold text-slate-700 group-hover:text-emerald-700 transition-colors">HEIC画像を選択</p>
                 <p id="converter-drop-zone-sub" class="text-sm font-medium text-slate-400 transition-all duration-300 block">または、ここにファイルをドラッグ＆ドロップ（複数可）</p>
               </div>
             </div>
@@ -988,12 +988,12 @@
 
           <div class="text-center space-y-3">
             <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight">PDFから画像を抽出</h2>
-            <p class="text-slate-500 font-medium">PDFに含まれる写真や画像だけを取り出して保存します。JPEG写真は再圧縮せず元の画質のまま取り出します。<br class="hidden sm:inline">スキャンしたPDFや、写真が細切れに保存されたPDFは、ページから写真を1枚ずつ切り抜きます。</p>
+            <p class="text-slate-500 font-medium">PDF内の写真や画像をJPGで抜き出します。</p>
           </div>
 
           <!-- 取り出し方の切り替え -->
           <div class="flex flex-wrap items-center justify-center gap-2">
-            <span class="text-xs font-bold text-slate-500">取り出し方：</span>
+            <span class="text-xs font-bold text-slate-500">抽出方法：</span>
             <div id="extractor-mode-group" class="flex flex-wrap justify-center gap-1 bg-white border border-slate-200 rounded-xl p-1 shadow-sm">
               <button data-mode="auto" title="PDFの中身を調べて、適した方法を自動で選びます">自動判別</button>
               <button data-mode="original" title="PDFに入っている画像データを、そのままの画質で取り出します">元の画像のまま</button>
@@ -1010,7 +1010,7 @@
                 <i id="extractor-drop-zone-icon-svg" data-lucide="images" class="w-12 h-12 transition-all duration-300"></i>
               </div>
               <div id="extractor-drop-zone-text-container" class="space-y-1 text-center transition-all duration-300">
-                <p id="extractor-drop-zone-text-title" class="text-xl font-bold text-slate-700 group-hover:text-amber-700 transition-colors">画像を取り出すPDFを選択</p>
+                <p id="extractor-drop-zone-text-title" class="text-xl font-bold text-slate-700 group-hover:text-amber-700 transition-colors">PDFを選択</p>
                 <p id="extractor-drop-zone-sub" class="text-sm font-medium text-slate-400 transition-all duration-300 block">または、ここにファイルをドラッグ＆ドロップ</p>
               </div>
             </div>
@@ -4303,7 +4303,7 @@
         extEls.dropZoneTextContainer.className = "space-y-1 text-center transition-all duration-300";
         extEls.dropZoneTextTitle.className = "text-xl font-bold text-slate-700 group-hover:text-amber-700 transition-colors";
         extEls.dropZoneSub.className = "text-sm font-medium text-slate-400 transition-all duration-300 block";
-        extEls.dropZoneTextTitle.textContent = "画像を取り出すPDFを選択";
+        extEls.dropZoneTextTitle.textContent = "PDFを選択";
         extEls.dropZoneSub.textContent = "または、ここにファイルをドラッグ＆ドロップ";
       }
     }
@@ -4618,7 +4618,7 @@
         }
       } finally {
         org.isLoading = false;
-        oEls.dropZoneTitle.textContent = '編成するPDFを選択';
+        oEls.dropZoneTitle.textContent = 'PDFを選択';
         oEls.addBtn.disabled = false;
         orgRender();
       }
