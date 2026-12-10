@@ -148,6 +148,34 @@
     .org-tool-btn:hover { background: #ecfeff; color: #0e7490; border-color: #a5f3fc; }
     .org-tool-btn.org-tool-danger:hover { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
     .org-tool-btn:disabled { opacity: .4; pointer-events: none; }
+
+    /* PDF編集：ファイルをドラッグ中は、ドット背景の部分だけ色を変える */
+    #main-area { transition: background-color .15s ease; }
+    #main-area.drop-active {
+      background-color: #e0e7ff !important;
+      background-image: radial-gradient(#6366f1 1.5px, transparent 1.5px) !important;
+      box-shadow: inset 0 0 0 3px #818cf8;
+    }
+    #main-area.drop-active #no-pdf-msg { color: #4338ca; }
+
+    /* PDF編集：右側の一覧（追加した要素） */
+    .obj-page-title { font-size: 14px; font-weight: 700; color: #334155; padding: 18px 2px 8px; border-bottom: 1px solid #cbd5e1; margin-bottom: 4px; }
+    .obj-row { display: flex; align-items: center; gap: 10px; padding: 10px 6px; border-radius: 6px; cursor: pointer; color: #475569; }
+    .obj-row:hover { background: #f8fafc; }
+    .obj-row.selected { background: #f1f5f9; }
+    .obj-row.drag-over-top { box-shadow: inset 0 2px 0 #6366f1; }
+    .obj-row.drag-over-bottom { box-shadow: inset 0 -2px 0 #6366f1; }
+    .obj-row.dragging { opacity: .4; }
+    .obj-grip { color: #64748b; cursor: grab; padding: 2px; flex-shrink: 0; }
+    .obj-type { color: #64748b; flex-shrink: 0; margin-right: 14px; }
+    .obj-name { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .obj-name-input { flex: 1; min-width: 0; font-size: 14px; border: 1px solid #a5b4fc; border-radius: 6px; padding: 2px 6px; outline: none; }
+    .obj-btn { color: #475569; padding: 3px; border-radius: 6px; flex-shrink: 0; }
+    .obj-btn:hover { background: #e2e8f0; color: #1e293b; }
+    .obj-btn.obj-del:hover { background: #fee2e2; color: #dc2626; }
+    /* 履歴から選んだ要素を一瞬光らせる */
+    @keyframes anno-flash { 0%, 100% { box-shadow: 0 0 0 0 rgba(99,102,241,0); } 30% { box-shadow: 0 0 0 6px rgba(99,102,241,.55); } }
+    .anno-flash { animation: anno-flash .9s ease-out 2; }
   </style>
 </head>
 <body class="bg-slate-50 font-sans text-slate-800 h-screen flex flex-col overflow-hidden">
@@ -228,7 +256,7 @@
       </div>
     </div>
     <!-- バージョン表示（ヘッダーの右上） -->
-    <span class="absolute top-[3px] right-3 text-[13px] leading-none font-bold text-slate-400 pointer-events-none">Ver.4.3</span>
+    <span class="absolute top-[3px] right-3 text-[13px] leading-none font-bold text-slate-400 pointer-events-none">Ver.4.5</span>
   </header>
 
   <!-- ==================== メインコンテンツエリア ==================== -->
@@ -311,36 +339,36 @@
     <div id="view-editor" class="absolute inset-0 hidden">
       <!-- サイドバー -->
       <aside class="w-80 bg-white border-r border-slate-200 flex flex-col shadow-[4px_0_24px_rgba(0,0,0,0.02)] z-10 shrink-0">
-        <div class="p-5 border-b border-slate-100">
-          <h2 class="font-bold text-slate-800 mb-4 text-sm tracking-tight">ツール</h2>
-          <div class="space-y-3">
-            <button id="add-text-btn" disabled class="w-full bg-white hover:bg-indigo-50/50 text-slate-700 border border-slate-200 shadow-sm px-3 py-2.5 rounded-xl flex items-center justify-start gap-3 transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold hover:border-indigo-300 group">
-              <div class="bg-indigo-50 text-indigo-600 p-2 rounded-lg group-hover:bg-indigo-100 transition-colors">
+        <div class="px-4 pt-4 pb-3 border-b border-slate-100">
+          <h2 class="font-bold text-slate-800 mb-2 text-sm tracking-tight">ツール</h2>
+          <div class="space-y-1.5">
+            <button id="add-text-btn" disabled class="w-full bg-white hover:bg-indigo-50/50 text-slate-700 border border-slate-200 shadow-sm px-3 py-1.5 rounded-xl flex items-center justify-start gap-3 transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold hover:border-indigo-300 group">
+              <div class="bg-indigo-50 text-indigo-600 p-1.5 rounded-lg group-hover:bg-indigo-100 transition-colors">
                 <i data-lucide="type" class="w-4 h-4"></i>
               </div>
               テキストを追加
             </button>
-            <label id="add-image-label" class="cursor-pointer w-full bg-white hover:bg-indigo-50/50 text-slate-700 border border-slate-200 shadow-sm px-3 py-2.5 rounded-xl flex items-center justify-start gap-3 transition-all opacity-50 pointer-events-none text-sm font-semibold hover:border-indigo-300 group">
-              <div class="bg-indigo-50 text-indigo-600 p-2 rounded-lg group-hover:bg-indigo-100 transition-colors">
+            <label id="add-image-label" class="cursor-pointer w-full bg-white hover:bg-indigo-50/50 text-slate-700 border border-slate-200 shadow-sm px-3 py-1.5 rounded-xl flex items-center justify-start gap-3 transition-all opacity-50 pointer-events-none text-sm font-semibold hover:border-indigo-300 group">
+              <div class="bg-indigo-50 text-indigo-600 p-1.5 rounded-lg group-hover:bg-indigo-100 transition-colors">
                 <i data-lucide="image" class="w-4 h-4"></i>
               </div>
               画像を追加
               <input type="file" id="add-image-input" accept="image/png, image/jpeg, image/webp" class="hidden" disabled />
             </label>
-            <button id="add-shape-btn" disabled class="w-full bg-white hover:bg-indigo-50/50 text-slate-700 border border-slate-200 shadow-sm px-3 py-2.5 rounded-xl flex items-center justify-start gap-3 transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold hover:border-indigo-300 group">
-              <div class="bg-indigo-50 text-indigo-600 p-2 rounded-lg group-hover:bg-indigo-100 transition-colors">
+            <button id="add-shape-btn" disabled class="w-full bg-white hover:bg-indigo-50/50 text-slate-700 border border-slate-200 shadow-sm px-3 py-1.5 rounded-xl flex items-center justify-start gap-3 transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold hover:border-indigo-300 group">
+              <div class="bg-indigo-50 text-indigo-600 p-1.5 rounded-lg group-hover:bg-indigo-100 transition-colors">
                 <i data-lucide="square" class="w-4 h-4"></i>
               </div>
               図形（四角）を追加
             </button>
-            <button id="draw-line-btn" disabled class="w-full bg-white hover:bg-indigo-50/50 text-slate-700 border border-slate-200 shadow-sm px-3 py-2.5 rounded-xl flex items-center justify-start gap-3 transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold hover:border-indigo-300 group">
-              <div class="bg-indigo-50 text-indigo-600 p-2 rounded-lg group-hover:bg-indigo-100 transition-colors">
+            <button id="draw-line-btn" disabled class="w-full bg-white hover:bg-indigo-50/50 text-slate-700 border border-slate-200 shadow-sm px-3 py-1.5 rounded-xl flex items-center justify-start gap-3 transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold hover:border-indigo-300 group">
+              <div class="bg-indigo-50 text-indigo-600 p-1.5 rounded-lg group-hover:bg-indigo-100 transition-colors">
                 <i data-lucide="minus" class="w-4 h-4"></i>
               </div>
               直線を描く
             </button>
-            <button id="draw-free-btn" disabled class="w-full bg-white hover:bg-indigo-50/50 text-slate-700 border border-slate-200 shadow-sm px-3 py-2.5 rounded-xl flex items-center justify-start gap-3 transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold hover:border-indigo-300 group">
-              <div class="bg-indigo-50 text-indigo-600 p-2 rounded-lg group-hover:bg-indigo-100 transition-colors">
+            <button id="draw-free-btn" disabled class="w-full bg-white hover:bg-indigo-50/50 text-slate-700 border border-slate-200 shadow-sm px-3 py-1.5 rounded-xl flex items-center justify-start gap-3 transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold hover:border-indigo-300 group">
+              <div class="bg-indigo-50 text-indigo-600 p-1.5 rounded-lg group-hover:bg-indigo-100 transition-colors">
                 <i data-lucide="pencil" class="w-4 h-4"></i>
               </div>
               自由線を描く
@@ -351,8 +379,8 @@
           </div>
         </div>
 
-        <div class="p-5 flex-1 overflow-y-auto bg-slate-50/50">
-          <h2 class="font-bold text-slate-800 mb-4 text-sm tracking-tight">プロパティ</h2>
+        <div class="px-4 pt-3 pb-4 flex-1 overflow-y-auto bg-slate-50/50">
+          <h2 class="font-bold text-slate-800 mb-2 text-sm tracking-tight">プロパティ</h2>
           
           <div id="prop-empty" class="text-sm text-slate-400 text-center py-12 block bg-white rounded-2xl border border-dashed border-slate-200 shadow-sm flex flex-col items-center justify-center">
             <div class="bg-slate-50 p-3 rounded-full mb-3">
@@ -361,7 +389,7 @@
             <p class="font-medium">要素を選択すると<br/>プロパティが表示されます</p>
           </div>
           
-          <div id="prop-panel" class="hidden space-y-5 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div id="prop-panel" class="hidden flex flex-col gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
             
             <!-- ====== テキスト用プロパティ ====== -->
             <div id="prop-group-text" class="space-y-4 hidden">
@@ -406,7 +434,7 @@
             </div>
 
             <!-- ====== 画像/図形共通 サイズプロパティ ====== -->
-            <div id="prop-group-size" class="grid grid-cols-2 gap-4 hidden border-b border-slate-100 pb-4 mb-4">
+            <div id="prop-group-size" class="grid grid-cols-2 gap-x-4 gap-y-2 hidden border-b border-slate-100 pb-3">
               <div>
                 <label class="block text-xs font-semibold text-slate-500 mb-1.5">幅 (px)</label>
                 <input type="number" id="prop-width" class="w-full border border-slate-200 rounded-lg p-2 text-sm focus:outline-none focus:border-indigo-500 bg-slate-50 focus:bg-white transition-colors" />
@@ -416,15 +444,14 @@
                 <input type="number" id="prop-height" class="w-full border border-slate-200 rounded-lg p-2 text-sm focus:outline-none focus:border-indigo-500 bg-slate-50 focus:bg-white transition-colors" />
               </div>
               <div class="col-span-2">
-                <div class="flex justify-between items-center mb-2">
+                <div class="flex justify-between items-center mb-1">
                   <label class="block text-xs font-semibold text-slate-500">回転</label>
                   <div class="flex items-center gap-2">
                     <span class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded" id="prop-rotation-val">0°</span>
                     <button type="button" id="prop-rotation-reset" class="text-[11px] font-semibold text-slate-500 hover:text-indigo-600 border border-slate-200 rounded px-1.5 py-0.5">0°に戻す</button>
                   </div>
                 </div>
-                <input type="range" id="prop-rotation" min="-180" max="180" step="1" class="w-full accent-indigo-600" />
-                <p class="text-[10px] text-slate-400 mt-1">上の丸いハンドルをドラッグしても回転できます（Shiftで15°刻み）</p>
+                <input type="range" id="prop-rotation" min="-180" max="180" step="1" class="w-full accent-indigo-600" title="上の丸いハンドルをドラッグしても回転できます（Shiftで15°刻み）" />
               </div>
             </div>
 
@@ -452,7 +479,7 @@
             </div>
 
             <!-- ====== 図形用プロパティ ====== -->
-            <div id="prop-group-shape" class="space-y-4 hidden">
+            <div id="prop-group-shape" class="space-y-3 hidden">
               <div class="grid grid-cols-2 gap-4">
                 <div>
                   <label class="block text-xs font-semibold text-slate-500 mb-1.5">塗りつぶし色</label>
@@ -479,8 +506,8 @@
                   </div>
                 </div>
               </div>
-              <div class="pt-3 border-t border-slate-100">
-                <div class="flex justify-between items-center mb-2">
+              <div class="pt-2 border-t border-slate-100">
+                <div class="flex justify-between items-center mb-1">
                   <label class="block text-xs font-semibold text-slate-500">枠線の太さ</label>
                   <span class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded" id="prop-stroke-width-val">2px</span>
                 </div>
@@ -489,33 +516,41 @@
             </div>
 
             <!-- 共通: 削除ボタン -->
-            <button id="prop-delete-btn" class="w-full mt-6 flex items-center justify-center gap-2 text-red-600 bg-red-50 hover:bg-red-100 px-4 py-3 rounded-xl transition-colors text-sm font-bold border border-red-100 hover:border-red-200">
+            <button id="prop-delete-btn" class="w-full mt-1 flex items-center justify-center gap-2 text-red-600 bg-red-50 hover:bg-red-100 px-4 py-2 rounded-xl transition-colors text-sm font-bold border border-red-100 hover:border-red-200">
               <i data-lucide="trash-2" class="w-4 h-4"></i>
               この要素を削除
             </button>
           </div>
         </div>
+
       </aside>
 
       <!-- キャンバスエリア -->
       <main id="main-area" class="flex-1 overflow-auto relative flex flex-col items-center bg-slate-100 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:24px_24px] pt-8 pb-32 cursor-default">
         
-        <div id="no-pdf-msg" class="flex flex-col items-center justify-center w-full h-full text-slate-400 absolute inset-0 z-0">
-          <label class="cursor-pointer bg-white hover:bg-indigo-50 border-2 border-dashed border-slate-300 hover:border-indigo-300 p-12 rounded-3xl shadow-sm flex flex-col items-center transition-all group max-w-lg w-full mx-auto">
-            <div class="bg-slate-50 group-hover:bg-indigo-100 p-6 rounded-full shadow-inner mb-6 transition-colors">
-              <i data-lucide="file-edit" class="w-12 h-12 text-slate-400 group-hover:text-indigo-600 transition-colors"></i>
-            </div>
-            <p class="text-xl font-bold text-slate-700 group-hover:text-indigo-700 mb-2">PDFを開く</p>
-            <p class="text-sm font-medium text-slate-400 group-hover:text-indigo-500">または、ファイルをここにドラッグ＆ドロップ</p>
-            <input type="file" id="center-upload-input" accept="application/pdf" class="hidden" />
-          </label>
-        </div>
+        <!-- PDF未読込：白い枠は置かず、ドット背景の上に案内だけを表示（画面のどこをクリックしても開ける） -->
+        <label id="no-pdf-msg" class="cursor-pointer flex flex-col items-center justify-center w-full h-full text-slate-400 hover:text-indigo-500 absolute inset-0 z-0 transition-colors select-none">
+          <i data-lucide="file-up" class="w-12 h-12 mb-4"></i>
+          <p class="text-lg font-bold">PDFをここにドラッグ＆ドロップ</p>
+          <p class="text-sm font-medium mt-1">または、クリックしてファイルを選択</p>
+          <input type="file" id="center-upload-input" accept="application/pdf" class="hidden" />
+        </label>
 
         <div id="pdf-pages-container" class="flex flex-col items-center gap-8 relative z-10 hidden">
           <!-- ページがここに動的に追加されます -->
         </div>
         
         <div id="editor-controls" class="fixed bottom-8 left-1/2 transform -translate-x-1/2 bg-slate-900/90 backdrop-blur-md rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.2)] border border-white/10 px-5 py-2.5 flex items-center gap-6 z-40 hidden transition-opacity">
+          <!-- 編集を戻す・進む -->
+          <div class="flex items-center gap-1">
+            <button id="undo-btn" disabled title="元に戻す（Ctrl+Z）" class="p-2 hover:bg-white/15 text-slate-200 hover:text-white rounded-full disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center gap-1">
+              <i data-lucide="undo-2" class="w-5 h-5"></i><span class="text-xs font-bold pr-1">戻す</span>
+            </button>
+            <button id="redo-btn" disabled title="やり直す（Ctrl+Y）" class="p-2 hover:bg-white/15 text-slate-200 hover:text-white rounded-full disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center gap-1">
+              <span class="text-xs font-bold pl-1">進む</span><i data-lucide="redo-2" class="w-5 h-5"></i>
+            </button>
+          </div>
+          <div class="w-px h-6 bg-white/20"></div>
           <div class="flex items-center gap-2">
             <button id="prev-btn" class="p-2 hover:bg-white/15 text-slate-200 hover:text-white rounded-full disabled:opacity-30 transition-colors">
               <i data-lucide="chevron-left" class="w-5 h-5"></i>
@@ -530,7 +565,7 @@
             <button id="zoom-out-btn" class="p-2 hover:bg-white/15 text-slate-200 hover:text-white rounded-full transition-colors">
               <i data-lucide="zoom-out" class="w-5 h-5"></i>
             </button>
-            <span id="zoom-info" class="text-sm font-bold w-14 text-center text-white">120%</span>
+            <span id="zoom-info" class="text-sm font-bold w-14 text-center text-white">160%</span>
             <button id="zoom-in-btn" class="p-2 hover:bg-white/15 text-slate-200 hover:text-white rounded-full transition-colors">
               <i data-lucide="zoom-in" class="w-5 h-5"></i>
             </button>
@@ -538,6 +573,17 @@
         </div>
 
       </main>
+
+      <!-- 右側：追加した要素の一覧（ページごと） -->
+      <aside class="w-80 bg-white border-l border-slate-200 flex flex-col shadow-[-4px_0_24px_rgba(0,0,0,0.02)] z-10 shrink-0">
+        <div class="px-5 pt-5 pb-3 flex items-center justify-between border-b border-slate-100">
+          <h2 class="font-bold text-slate-800 text-sm tracking-tight">変更履歴</h2>
+          <button id="obj-clear-all" type="button" class="hidden text-sm font-semibold text-red-600 hover:text-red-700 underline underline-offset-2">すべて削除</button>
+        </div>
+        <div id="obj-list" class="flex-1 overflow-y-auto px-4 pb-6">
+          <p class="text-xs text-slate-400 text-center py-8">PDFを開くと、追加した要素がここに表示されます</p>
+        </div>
+      </aside>
     </div>
 
     <!-- ------------------ 2. PDF結合ビュー ------------------ -->
@@ -1156,7 +1202,8 @@
     const state = {
       pdfDoc: null,
       numPages: 0,
-      scale: 1.2,
+      scale: 1.6,
+      nameCounters: {},     // 「新しい長方形 1」などの連番
       currentScrollPage: 1,
       annotations: [], 
       selectedId: null,
@@ -1269,20 +1316,26 @@
       }
 
       const arrayBuffer = await file.arrayBuffer();
+      // 高画質保存用に元のPDFデータを控えておく（pdf.js に渡すとデータが使えなくなるため複製）
+      const originalBytes = new Uint8Array(arrayBuffer.slice(0));
       try {
-        const loadingTask = pdfjsLib.getDocument({ 
+        const loadingTask = pdfjsLib.getDocument({
           data: arrayBuffer,
           cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',
           cMapPacked: true
         });
         state.pdfDoc = await loadingTask.promise;
+        state.pdfBytes = originalBytes;
         state.numPages = state.pdfDoc.numPages;
         state.currentScrollPage = 1;
+        state.scale = 1.6;          // 開いたときの表示倍率は160%
+        state.nameCounters = {};
         state.annotations = [];
         state.selectedId = null;
         state.drawHistory = [];
         setDrawMode(null);
         markEditorSaved();
+        resetHistory();
 
         els.noPdfMsg.classList.add('hidden');
         els.pdfPagesContainer.classList.remove('hidden');
@@ -1306,18 +1359,24 @@
     els.uploadInput.addEventListener('change', (e) => { handleFile(e.target.files[0]); e.target.value = ''; });
     els.centerUploadInput.addEventListener('change', (e) => { handleFile(e.target.files[0]); e.target.value = ''; });
 
-    let dragCounter = 0; 
+    // ファイルをドラッグしている間は、ドット背景の部分（PDFの表示エリア）だけ色を変える
+    function setEditorDropHighlight(on) {
+      els.mainArea.classList.toggle('drop-active', on);
+    }
+    let dragCounter = 0;
+    // ファイルのドラッグかどうか（一覧の並べ替えなど、画面内のドラッグでは色を変えない）
+    const isFileDrag = (e) => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));
     window.addEventListener('dragenter', (e) => {
-      if (currentTab !== 'editor') return;
+      if (currentTab !== 'editor' || !isFileDrag(e)) return;
       e.preventDefault();
       dragCounter++;
-      if (dragCounter === 1) els.dropOverlay.classList.remove('hidden');
+      if (dragCounter === 1) setEditorDropHighlight(true);
     });
     window.addEventListener('dragleave', (e) => {
-      if (currentTab !== 'editor') return;
+      if (currentTab !== 'editor' || !isFileDrag(e)) return;
       e.preventDefault();
-      dragCounter--;
-      if (dragCounter === 0) els.dropOverlay.classList.add('hidden');
+      dragCounter = Math.max(0, dragCounter - 1);
+      if (dragCounter === 0) setEditorDropHighlight(false);
     });
     // どのタブでも既定動作を止める（止めないとブラウザがファイルを開いてページが切り替わり、作業内容が消える）
     window.addEventListener('dragover', (e) => e.preventDefault());
@@ -1333,7 +1392,7 @@
 
       if (currentTab === 'editor') {
         dragCounter = 0;
-        els.dropOverlay.classList.add('hidden');
+        setEditorDropHighlight(false);
         if (files && files.length > 0) handleFile(files[0]);
         return;
       }
@@ -1439,6 +1498,7 @@
         els.exportBtn.disabled = true;
         els.exportBtn.classList.replace('bg-indigo-600', 'bg-slate-100');
         els.exportBtn.classList.replace('text-white', 'text-slate-400');
+        els.exportBtn.classList.add('cursor-wait');
         els.exportIcon.classList.add('hidden');
         els.exportSpinner.classList.remove('hidden');
       } else {
@@ -1446,10 +1506,14 @@
         els.exportBtn.classList.replace('bg-slate-100', 'bg-indigo-600');
         els.exportBtn.classList.replace('text-slate-400', 'text-white');
         els.exportBtn.classList.add('hover:bg-indigo-700', 'shadow-indigo-200/50', 'shadow-lg');
+        // 押せる状態では禁止マークのカーソルを外し、普通の（指の）カーソルにする
+        els.exportBtn.classList.remove('cursor-not-allowed', 'cursor-wait');
+        els.exportBtn.classList.add('cursor-pointer');
         els.exportIcon.classList.remove('hidden');
         els.exportSpinner.classList.add('hidden');
       }
       updatePropertiesPanel();
+      renderObjectList();
     }
 
     function updatePropertiesPanel() {
@@ -1542,6 +1606,7 @@
       
       currentAnnos.forEach(anno => {
         const div = document.createElement('div');
+        div.dataset.annoId = anno.id;
         div.className = `annotation pointer-events-auto transition-shadow ${state.selectedId === anno.id ? 'selected shadow-md rounded-sm' : ''} ${state.draggingId === anno.id ? 'grabbing opacity-90 scale-105 transition-transform' : ''}`;
         div.style.left = `${anno.x * state.scale}px`;
         div.style.top = `${anno.y * state.scale}px`;
@@ -1566,7 +1631,7 @@
               textarea.style.height = `${textarea.scrollHeight}px`;
               if (state.selectedId === anno.id) els.propText.value = anno.text;
             });
-            textarea.addEventListener('blur', () => { state.editingId = null; renderAnnotationsForPage(pageNum); });
+            textarea.addEventListener('blur', () => { state.editingId = null; renderAnnotationsForPage(pageNum); scheduleCheckpoint(); });
             div.appendChild(textarea);
             
             setTimeout(() => {
@@ -1828,6 +1893,7 @@
              const pA = state.annotations.find(a => a.id === prevId);
              if(pA && pA.page !== pos.page) renderAnnotationsForPage(pA.page);
           }
+          scheduleCheckpoint(); // 画像は読み込み後に追加されるので、ここで履歴に記録する
         };
         img.src = dataUrl;
       };
@@ -2245,10 +2311,15 @@
     document.addEventListener('keydown', (e) => {
       if (currentTab !== 'editor' || state.editingId !== null) return;
       if (e.key === 'Escape' && state.drawMode) { setDrawMode(null); return; }
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
-        if (['TEXTAREA'].includes(e.target.tagName) || (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'color' && e.target.type !== 'checkbox')) return;
-        if (state.drawHistory.length) { e.preventDefault(); undoLastDrawing(); }
-      }
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      const isUndo = key === 'z' && !e.shiftKey;
+      const isRedo = key === 'y' || (key === 'z' && e.shiftKey);
+      if (!isUndo && !isRedo) return;
+      // 文字入力欄では、入力欄そのものの「元に戻す」を優先する
+      if (['TEXTAREA', 'SELECT'].includes(e.target.tagName) || (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'color' && e.target.type !== 'checkbox')) return;
+      e.preventDefault();
+      if (isUndo) undoEdit(); else redoEdit();
     });
 
     // 回転のプロパティ
@@ -2294,12 +2365,534 @@
       }
     });
 
+    // ==========================================
+    // 変更履歴・元に戻す／やり直す
+    // ------------------------------------------
+    // 操作が一区切りついたとき（マウスを離した・入力欄の確定・キーを離した等）に
+    // 直前の状態と見比べ、違いがあれば履歴に1件追加する。
+    // snaps[k] … k件目までの変更を反映した状態、entries[k] … snaps[k]→snaps[k+1] の変更内容
+    // ==========================================
+    const HISTORY_MAX = 200;
+    const editHistory = { snaps: [[]], entries: [], index: 0 };
+
+    // 状態の写し（画像データの文字列は共有されるので、写しを増やしてもメモリはあまり増えない）
+    function cloneAnnos(list) {
+      return list.map(a => {
+        const c = Object.assign({}, a);
+        if (a.points) c.points = a.points.map(p => ({ x: p.x, y: p.y }));
+        return c;
+      });
+    }
+    // 比較用の文字列（画像データ本体は長いので長さと末尾だけで比べる）
+    function annoKey(a) {
+      return JSON.stringify(a, (k, v) => (k === 'dataUrl' && typeof v === 'string') ? `${v.length}:${v.slice(-48)}` : v);
+    }
+    function annoTypeName(a) {
+      if (a.type === 'text') return 'テキスト';
+      if (a.type === 'image') return '画像';
+      if (a.type === 'shape') return '図形';
+      if (a.type === 'draw') return a.kind === 'line' ? '直線' : '自由線';
+      return '要素';
+    }
+    function describeChange(before, after) {
+      const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+      const changed = [...keys].filter(k => annoKey({ v: before[k] }) !== annoKey({ v: after[k] }));
+      if (changed.includes('text')) return '文字を編集';
+      if (changed.includes('rotation')) return '回転';
+      if (after.type === 'draw' && changed.includes('points')) return '形を変更';
+      if (changed.every(k => k === 'x' || k === 'y')) return '移動';
+      if (changed.some(k => k === 'width' || k === 'height' || k === 'fontSize')) return 'サイズを変更';
+      if (changed.some(k => /color/i.test(k))) return '色を変更';
+      return '設定を変更';
+    }
+
+    function resetHistory() {
+      editHistory.snaps = [cloneAnnos(state.annotations)];
+      editHistory.entries = [];
+      editHistory.index = 0;
+      renderHistoryList();
+    }
+
+    let checkpointTimer = null;
+    function scheduleCheckpoint() {
+      if (checkpointTimer) return;
+      checkpointTimer = setTimeout(() => { checkpointTimer = null; checkpoint(); }, 0);
+    }
+
+    function checkpoint() {
+      if (!state.pdfDoc) return;
+      // ドラッグ中・描画中・文字入力中は、操作が終わってから記録する
+      if (state.draggingId || state.resizingId || state.rotatingId || state.drawEdit || state.drawing || state.editingId) return;
+      ensureNames();
+
+      const prev = editHistory.snaps[editHistory.index];
+      const prevMap = new Map(prev.map(a => [a.id, a]));
+      const curIds = new Set(state.annotations.map(a => a.id));
+      const changes = [];
+      state.annotations.forEach(a => {
+        const p = prevMap.get(a.id);
+        if (!p) changes.push({ kind: 'add', action: '追加', anno: a });
+        else if (annoKey(p) !== annoKey(a)) changes.push({ kind: 'change', action: describeChange(p, a), anno: a });
+      });
+      prev.forEach(p => { if (!curIds.has(p.id)) changes.push({ kind: 'delete', action: '削除', anno: p }); });
+      // 重なり順の入れ替えだけの変更も「戻す」できるよう記録する
+      if (changes.length === 0 && prev.map(a => a.id).join(',') !== state.annotations.map(a => a.id).join(',')) {
+        changes.push({ kind: 'change', action: '重なり順を変更', anno: state.annotations[0] });
+      }
+      if (changes.length === 0) return;
+
+      const main = changes[0];
+      const entry = {
+        kind: main.kind,
+        id: main.anno.id,
+        page: main.anno.page,
+        typeName: annoTypeName(main.anno),
+        action: main.action,
+        snippet: main.anno.type === 'text' ? String(main.anno.text || '').replace(/\s+/g, ' ').slice(0, 14) : '',
+        extra: changes.length - 1,
+        time: new Date()
+      };
+
+      // 「戻す」をした後に新しい変更をしたら、やり直し分の履歴は捨てる
+      editHistory.snaps.length = editHistory.index + 1;
+      editHistory.entries.length = editHistory.index;
+      editHistory.entries.push(entry);
+      editHistory.snaps.push(cloneAnnos(state.annotations));
+      editHistory.index++;
+      if (editHistory.entries.length > HISTORY_MAX) {
+        editHistory.entries.shift();
+        editHistory.snaps.shift();
+        editHistory.index--;
+      }
+      renderHistoryList();
+    }
+
+    // 操作の区切りで記録する（各処理のあとに動くよう、後から登録＋少し遅らせて実行）
+    ['mouseup', 'click', 'change', 'focusout'].forEach(type => {
+      window.addEventListener(type, () => { if (currentTab === 'editor') scheduleCheckpoint(); });
+    });
+    window.addEventListener('keyup', (e) => {
+      if (currentTab !== 'editor') return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return; // 入力欄は確定（change）時に記録
+      scheduleCheckpoint();
+    });
+
+    function restoreHistory(index) {
+      editHistory.index = index;
+      state.annotations = cloneAnnos(editHistory.snaps[index]);
+      state.editingId = null;
+      state.draggingId = null;
+      state.resizingId = null;
+      state.rotatingId = null;
+      state.drawEdit = null;
+      if (state.selectedId && !state.annotations.some(a => a.id === state.selectedId)) state.selectedId = null;
+      updateUI();
+      for (let p = 1; p <= state.numPages; p++) renderAnnotationsForPage(p);
+      renderHistoryList();
+    }
+
+    function undoEdit() {
+      checkpoint(); // まだ記録されていない変更があれば先に記録する
+      if (editHistory.index === 0) return;
+      const entry = editHistory.entries[editHistory.index - 1];
+      restoreHistory(editHistory.index - 1);
+      if (entry) selectAnnotationById(entry.id, { quiet: true });
+    }
+    function redoEdit() {
+      if (editHistory.index >= editHistory.snaps.length - 1) return;
+      const entry = editHistory.entries[editHistory.index];
+      restoreHistory(editHistory.index + 1);
+      if (entry) selectAnnotationById(entry.id, { quiet: true });
+    }
+
+    // 指定した要素を選択して、画面に表示する（履歴のクリック・戻す／進むの後）
+    function selectAnnotationById(id, opts = {}) {
+      const anno = state.annotations.find(a => a.id === id);
+      if (!anno) return false;
+      if (state.drawMode) setDrawMode(null);
+      const prevId = state.selectedId;
+      state.selectedId = id;
+      state.editingId = null;
+      updateUI();
+      renderAnnotationsForPage(anno.page);
+      if (prevId && prevId !== id) {
+        const p = state.annotations.find(a => a.id === prevId);
+        if (p && p.page !== anno.page) renderAnnotationsForPage(p.page);
+      }
+      const el = document.querySelector(`#annotations-container-${anno.page} [data-anno-id="${id}"]`);
+      const target = el || document.getElementById(`page-wrapper-${anno.page}`);
+      if (target) target.scrollIntoView({ behavior: opts.quiet ? 'auto' : 'smooth', block: 'center', inline: 'nearest' });
+      if (el && !opts.quiet) {
+        el.classList.remove('anno-flash');
+        void el.offsetWidth; // アニメーションをやり直すため
+        el.classList.add('anno-flash');
+      }
+      return true;
+    }
+
+    const historyEls = {
+      undoBtn: document.getElementById('undo-btn'),
+      redoBtn: document.getElementById('redo-btn')
+    };
+    historyEls.undoBtn.addEventListener('click', (e) => { e.stopPropagation(); undoEdit(); });
+    historyEls.redoBtn.addEventListener('click', (e) => { e.stopPropagation(); redoEdit(); });
+
+    // 戻す／進むボタンの状態と、右側の一覧を更新する
+    function renderHistoryList() {
+      historyEls.undoBtn.disabled = editHistory.index === 0;
+      historyEls.redoBtn.disabled = editHistory.index >= editHistory.snaps.length - 1;
+      renderObjectList();
+    }
+
+    // ==========================================
+    // 右側の一覧：追加した要素をページごとに表示（クリックで選択、鉛筆で名前変更、ゴミ箱で削除、⇕で並べ替え）
+    // ==========================================
+    const objEls = {
+      list: document.getElementById('obj-list'),
+      clearAll: document.getElementById('obj-clear-all')
+    };
+    let objRenamingId = null; // 名前を変更中の要素（変更中は一覧を作り直さない）
+    let objDragId = null;     // 並べ替えでドラッグ中の要素
+
+    const svgIcon = (inner) => `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+    const OBJ_ICON = {
+      grip:  svgIcon('<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>'),
+      shape: svgIcon('<path d="M8.3 10a.7.7 0 0 1-.63-1.08L11.4 3a.7.7 0 0 1 1.2-.04L16.3 8.9a.7.7 0 0 1-.57 1.1Z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/>'),
+      text:  svgIcon('<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>'),
+      image: svgIcon('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>'),
+      line:  svgIcon('<path d="M5 19 19 5"/>'),
+      free:  svgIcon('<path d="M3 17c3-6 6 2 9-4s6-2 9-6"/>'),
+      edit:  svgIcon('<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>'),
+      trash: svgIcon('<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>')
+    };
+    const OBJ_NAME_BASE = { text: 'テキスト', image: '画像', shape: '長方形', line: '直線', free: '自由線' };
+    const annoKindKey = (a) => a.type === 'draw' ? (a.kind === 'line' ? 'line' : 'free') : a.type;
+
+    // 名前のない要素に「新しい長方形 1」などの名前を付ける
+    function ensureNames() {
+      state.annotations.forEach(a => {
+        if (a.name) return;
+        const k = annoKindKey(a);
+        state.nameCounters[k] = (state.nameCounters[k] || 0) + 1;
+        a.name = `新しい${OBJ_NAME_BASE[k] || '要素'} ${state.nameCounters[k]}`;
+      });
+    }
+
+    function renderObjectList() {
+      const list = objEls.list;
+      if (!list || objRenamingId) return;
+      list.innerHTML = '';
+      if (!state.pdfDoc) {
+        objEls.clearAll.classList.add('hidden');
+        list.innerHTML = '<p class="text-xs text-slate-400 text-center py-8">PDFを開くと、追加した要素がここに表示されます</p>';
+        return;
+      }
+      ensureNames();
+      objEls.clearAll.classList.toggle('hidden', state.annotations.length === 0);
+      if (state.annotations.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-400 text-center py-8">テキスト・画像・図形・線を追加すると<br>ここに表示されます</p>';
+        return;
+      }
+      for (let page = 1; page <= state.numPages; page++) {
+        const annos = state.annotations.filter(a => a.page === page);
+        if (annos.length === 0) continue;
+        const title = document.createElement('div');
+        title.className = 'obj-page-title';
+        title.textContent = `ページ ${page}`;
+        list.appendChild(title);
+        annos.forEach(a => list.appendChild(buildObjRow(a)));
+      }
+    }
+
+    function buildObjRow(a) {
+      const row = document.createElement('div');
+      row.className = 'obj-row' + (state.selectedId === a.id ? ' selected' : '');
+      row.title = 'クリックすると、この要素を選択して表示します';
+      row.innerHTML =
+        `<span class="obj-grip" title="ドラッグで重なり順を変更（下にあるほど手前）">${OBJ_ICON.grip}</span>` +
+        `<span class="obj-type">${OBJ_ICON[annoKindKey(a)] || OBJ_ICON.shape}</span>` +
+        `<span class="obj-name"></span>` +
+        `<button type="button" class="obj-btn obj-edit" title="名前を変更">${OBJ_ICON.edit}</button>` +
+        `<button type="button" class="obj-btn obj-del" title="削除">${OBJ_ICON.trash}</button>`;
+      row.querySelector('.obj-name').textContent = a.name;
+
+      row.addEventListener('click', () => selectAnnotationById(a.id));
+      row.querySelector('.obj-edit').addEventListener('click', (e) => { e.stopPropagation(); startObjRename(row, a.id); });
+      row.querySelector('.obj-del').addEventListener('click', (e) => { e.stopPropagation(); deleteAnnotationById(a.id); });
+
+      // ⇕ をつかんだときだけドラッグで並べ替えできる（同じページ内）
+      row.querySelector('.obj-grip').addEventListener('mousedown', () => { row.draggable = true; });
+      row.addEventListener('mouseup', () => { if (!objDragId) row.draggable = false; });
+      row.addEventListener('dragstart', (e) => {
+        if (!row.draggable) { e.preventDefault(); return; }
+        objDragId = a.id;
+        row.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', a.id);
+      });
+      row.addEventListener('dragend', () => { row.draggable = false; objDragId = null; renderObjectList(); });
+      row.addEventListener('dragover', (e) => {
+        if (!objDragId || objDragId === a.id) return;
+        const src = state.annotations.find(x => x.id === objDragId);
+        if (!src || src.page !== a.page) return;
+        e.preventDefault();
+        const r = row.getBoundingClientRect();
+        const after = e.clientY > r.top + r.height / 2;
+        row.classList.toggle('drag-over-top', !after);
+        row.classList.toggle('drag-over-bottom', after);
+      });
+      row.addEventListener('dragleave', () => row.classList.remove('drag-over-top', 'drag-over-bottom'));
+      row.addEventListener('drop', (e) => {
+        if (!objDragId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const after = row.classList.contains('drag-over-bottom');
+        const before = row.classList.contains('drag-over-top');
+        row.classList.remove('drag-over-top', 'drag-over-bottom');
+        if (after || before) moveAnnotation(objDragId, a.id, after);
+      });
+      return row;
+    }
+
+    // 並べ替え：一覧の下にあるものほどPDF上で手前に表示される
+    function moveAnnotation(srcId, targetId, after) {
+      const arr = state.annotations;
+      const si = arr.findIndex(x => x.id === srcId);
+      if (si < 0) return;
+      const [src] = arr.splice(si, 1);
+      const ti = arr.findIndex(x => x.id === targetId);
+      if (ti < 0) { arr.splice(si, 0, src); return; }
+      arr.splice(after ? ti + 1 : ti, 0, src);
+      renderAnnotationsForPage(src.page);
+      renderObjectList();
+      scheduleCheckpoint();
+    }
+
+    function deleteAnnotationById(id) {
+      const anno = state.annotations.find(a => a.id === id);
+      if (!anno) return;
+      state.annotations = state.annotations.filter(a => a.id !== id);
+      if (state.selectedId === id) state.selectedId = null;
+      if (state.editingId === id) state.editingId = null;
+      updateUI();
+      renderAnnotationsForPage(anno.page);
+      scheduleCheckpoint();
+    }
+
+    function startObjRename(row, id) {
+      const anno = state.annotations.find(a => a.id === id);
+      const nameEl = row.querySelector('.obj-name');
+      if (!anno || !nameEl) return;
+      objRenamingId = id;
+      const input = document.createElement('input');
+      input.className = 'obj-name-input';
+      input.value = anno.name || '';
+      nameEl.replaceWith(input);
+      input.focus();
+      input.select();
+      let done = false;
+      const finish = (save) => {
+        if (done) return;
+        done = true;
+        const v = input.value.trim();
+        if (save && v) anno.name = v;
+        objRenamingId = null;
+        renderObjectList();
+        scheduleCheckpoint();
+      };
+      input.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') finish(true);
+        else if (e.key === 'Escape') finish(false);
+      });
+      input.addEventListener('blur', () => finish(true));
+      input.addEventListener('click', (e) => e.stopPropagation());
+    }
+
+    objEls.clearAll.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (state.annotations.length === 0) return;
+      if (!confirm('追加した要素をすべて削除しますか？\n（画面下の「戻す」で元に戻せます）')) return;
+      const pages = new Set(state.annotations.map(a => a.page));
+      state.annotations = [];
+      state.selectedId = null;
+      state.editingId = null;
+      updateUI();
+      pages.forEach(p => renderAnnotationsForPage(p));
+      scheduleCheckpoint();
+    });
+
+    renderHistoryList();
+
     const loadImageAsync = (src) => new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);
       img.onerror = reject;
       img.src = src;
     });
+
+    // 追記（文字・図形・画像・手書き）をキャンバスに描く。scale は表示倍率1のときの1単位あたりのピクセル数
+    async function drawAnnotationsOnCanvas(context, pageAnnos, scale) {
+      for (const anno of pageAnnos) {
+        const scaledX = anno.x * scale;
+        const scaledY = anno.y * scale;
+
+        if (anno.type === 'text') {
+          const scaledFontSize = anno.fontSize * scale;
+          const fontFamily = anno.fontFamily || 'sans-serif';
+          context.font = `${scaledFontSize}px ${fontFamily}`;
+          context.textBaseline = 'top';
+          const lines = anno.text.split('\n');
+          const lineHeight = scaledFontSize * 1.2;
+
+          if (anno.bgColor !== 'transparent') {
+            context.fillStyle = anno.bgColor;
+            let maxWidth = 0;
+            lines.forEach(line => { const width = context.measureText(line).width; if (width > maxWidth) maxWidth = width; });
+            context.fillRect(scaledX, scaledY, maxWidth, lines.length * lineHeight);
+          }
+          context.fillStyle = anno.color;
+          const offsetY = scaledFontSize * 0.18;
+          lines.forEach((line, index) => { context.fillText(line, scaledX, scaledY + offsetY + (index * lineHeight)); });
+
+        } else if (anno.type === 'image' || anno.type === 'shape') {
+          const scaledW = anno.width * scale;
+          const scaledH = anno.height * scale;
+          // 中心を軸に回転させてから、中心を原点にして描く
+          context.save();
+          context.translate(scaledX + scaledW / 2, scaledY + scaledH / 2);
+          if (anno.rotation) context.rotate(anno.rotation * Math.PI / 180);
+          const lx = -scaledW / 2, ly = -scaledH / 2;
+
+          if (anno.type === 'image') {
+            try {
+              const img = await loadImageAsync(anno.dataUrl);
+              context.drawImage(img, lx, ly, scaledW, scaledH);
+            } catch (err) { console.error("画像描画エラー", err); }
+          } else {
+            if (anno.fillColor !== 'transparent') {
+              context.fillStyle = anno.fillColor;
+              context.fillRect(lx, ly, scaledW, scaledH);
+            }
+            if (anno.strokeWidth > 0 && anno.strokeColor !== 'transparent') {
+              context.strokeStyle = anno.strokeColor;
+              context.lineWidth = anno.strokeWidth * scale;
+              const offset = context.lineWidth / 2;
+              context.strokeRect(lx + offset, ly + offset, scaledW - (offset*2), scaledH - (offset*2));
+            }
+          }
+          context.restore();
+
+        } else if (anno.type === 'draw') {
+          context.save();
+          context.strokeStyle = anno.color;
+          context.lineWidth = anno.strokeWidth * scale;
+          context.lineCap = 'round';
+          context.lineJoin = 'round';
+          context.beginPath();
+          anno.points.forEach((p, idx) => {
+            const px = (anno.x + p.x) * scale;
+            const py = (anno.y + p.y) * scale;
+            if (idx === 0) context.moveTo(px, py); else context.lineTo(px, py);
+          });
+          context.stroke();
+          context.restore();
+        }
+      }
+    }
+
+    // 高画質保存：元のPDFはそのまま残し、追記分だけを高解像度の透明PNGにして各ページへ重ねる
+    const OVERLAY_SCALE = 4;              // 約288dpi
+    const OVERLAY_MAX_PIXELS = 20000000;  // 1ページあたりの画素数上限（メモリ対策）
+    // 隠す処理があるときの全ページ画像化の設定
+    const RASTER_SCALE = 6;               // 約432dpi（通常の倍率では元のPDFとほぼ見分けがつかない）
+    const RASTER_MAX_PIXELS = 24000000;   // 1ページあたりの画素数上限（A4なら約432dpiまで可）
+    const RASTER_JPEG_QUALITY = 0.95;
+    async function exportKeepingOriginal() {
+      if (!state.pdfBytes) throw new Error('元PDFのデータがありません');
+      const out = await PDFLib.PDFDocument.load(state.pdfBytes, { ignoreEncryption: true });
+      const outPages = out.getPages();
+      if (outPages.length !== state.numPages) throw new Error('ページ数が一致しません');
+
+      // 塗りつぶしのある図形・背景色付きの文字＝「隠す」目的の可能性がある。
+      // 上に重ねるだけだと下の文字がコピー・検索できてしまうため、1か所でもあれば
+      // 全ページを同じ高解像度の画像にして保存する（ページごとの見た目の差をなくすため）
+      const hidesContent = state.annotations.some(a =>
+        (a.type === 'shape' && a.fillColor && a.fillColor !== 'transparent') ||
+        (a.type === 'text' && a.bgColor && a.bgColor !== 'transparent'));
+
+      const rasterPages = [];
+      for (let i = 1; i <= state.numPages; i++) {
+        const pageAnnos = state.annotations.filter(a => a.page === i);
+        if (pageAnnos.length === 0 && !hidesContent) continue; // 追記のないページは元のまま
+
+        const page = await state.pdfDoc.getPage(i);
+        const base = page.getViewport({ scale: 1 }); // 画面表示と同じ向き・大きさ
+
+        if (hidesContent) {
+          const scale = Math.min(RASTER_SCALE, Math.sqrt(RASTER_MAX_PIXELS / (base.width * base.height)));
+          const viewport = page.getViewport({ scale });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, viewport }).promise;
+          await drawAnnotationsOnCanvas(ctx, pageAnnos, scale);
+          const jpgBlob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', RASTER_JPEG_QUALITY));
+          canvas.width = canvas.height = 0; // メモリを早めに解放
+          if (!jpgBlob) throw new Error('ページ画像の作成に失敗しました');
+          const jpg = await out.embedJpg(new Uint8Array(await jpgBlob.arrayBuffer()));
+          // 元のページを取り除き、同じ大きさ・向きの画像だけのページに差し替える
+          out.removePage(i - 1);
+          const newPage = out.insertPage(i - 1, [base.width, base.height]);
+          newPage.drawImage(jpg, { x: 0, y: 0, width: base.width, height: base.height });
+          rasterPages.push(i);
+          continue;
+        }
+
+        const scale = Math.min(OVERLAY_SCALE, Math.sqrt(OVERLAY_MAX_PIXELS / (base.width * base.height)));
+
+        const shown = document.createElement('canvas');
+        shown.width = Math.ceil(base.width * scale);
+        shown.height = Math.ceil(base.height * scale);
+        await drawAnnotationsOnCanvas(shown.getContext('2d'), pageAnnos, scale);
+
+        // ページに回転指定がある場合は、回転前の向きに戻してから重ねる
+        const rot = ((page.rotate % 360) + 360) % 360;
+        let flat = shown;
+        if (rot !== 0) {
+          const swap = rot === 90 || rot === 270;
+          flat = document.createElement('canvas');
+          flat.width = swap ? shown.height : shown.width;
+          flat.height = swap ? shown.width : shown.height;
+          const c = flat.getContext('2d');
+          if (rot === 90) { c.translate(0, flat.height); c.rotate(-Math.PI / 2); }
+          else if (rot === 180) { c.translate(flat.width, flat.height); c.rotate(Math.PI); }
+          else { c.translate(flat.width, 0); c.rotate(Math.PI / 2); }
+          c.drawImage(shown, 0, 0);
+        }
+
+        const pngBlob = await new Promise(resolve => flat.toBlob(resolve, 'image/png'));
+        if (!pngBlob) throw new Error('重ね画像の作成に失敗しました');
+        const png = await out.embedPng(new Uint8Array(await pngBlob.arrayBuffer()));
+        const [vx1, vy1, vx2, vy2] = page.view; // 画面表示に使われたページ範囲（PDF座標）
+        outPages[i - 1].drawImage(png, { x: vx1, y: vy1, width: vx2 - vx1, height: vy2 - vy1 });
+      }
+      return { bytes: await out.save(), rasterPages };
+    }
+
+    function downloadPdfBytes(bytes, filename) {
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
 
     els.exportBtn.onclick = async (e) => {
       e.preventDefault();
@@ -2308,9 +2901,22 @@
       updateUI();
 
       try {
+        // まず高画質方式（元PDFを保持）で保存。失敗したときだけ従来の画像化方式に切り替える
+        try {
+          const { bytes, rasterPages } = await exportKeepingOriginal();
+          downloadPdfBytes(bytes, 'edited_document.pdf');
+          markEditorSaved();
+          if (rasterPages.length > 0) {
+            alert(`塗りつぶしの図形や背景色付きの文字があるため、全ページを高解像度の画像にして保存しました。\n隠した部分の下の文字は、保存したPDFには残りません（コピー・検索もできません）。`);
+          }
+          return;
+        } catch (hqErr) {
+          console.warn("高画質方式で保存できなかったため、画像化方式で保存します:", hqErr);
+        }
+
         const { jsPDF } = window.jspdf;
         let doc = null;
-        const exportScale = 2.0;
+        const exportScale = 3.0; // 画像化方式でも従来(2.0)より高解像度にする
 
         for (let i = 1; i <= state.numPages; i++) {
           const page = await state.pdfDoc.getPage(i);
@@ -2322,74 +2928,7 @@
 
           await page.render({ canvasContext: context, viewport }).promise;
 
-          const pageAnnos = state.annotations.filter(a => a.page === i);
-          
-          for (const anno of pageAnnos) {
-            const scaledX = anno.x * exportScale;
-            const scaledY = anno.y * exportScale;
-
-            if (anno.type === 'text') {
-              const scaledFontSize = anno.fontSize * exportScale;
-              const fontFamily = anno.fontFamily || 'sans-serif';
-              context.font = `${scaledFontSize}px ${fontFamily}`;
-              context.textBaseline = 'top';
-              const lines = anno.text.split('\n');
-              const lineHeight = scaledFontSize * 1.2;
-
-              if (anno.bgColor !== 'transparent') {
-                context.fillStyle = anno.bgColor;
-                let maxWidth = 0;
-                lines.forEach(line => { const width = context.measureText(line).width; if (width > maxWidth) maxWidth = width; });
-                context.fillRect(scaledX, scaledY, maxWidth, lines.length * lineHeight);
-              }
-              context.fillStyle = anno.color;
-              const offsetY = scaledFontSize * 0.18;
-              lines.forEach((line, index) => { context.fillText(line, scaledX, scaledY + offsetY + (index * lineHeight)); });
-            
-            } else if (anno.type === 'image' || anno.type === 'shape') {
-              const scaledW = anno.width * exportScale;
-              const scaledH = anno.height * exportScale;
-              // 中心を軸に回転させてから、中心を原点にして描く
-              context.save();
-              context.translate(scaledX + scaledW / 2, scaledY + scaledH / 2);
-              if (anno.rotation) context.rotate(anno.rotation * Math.PI / 180);
-              const lx = -scaledW / 2, ly = -scaledH / 2;
-
-              if (anno.type === 'image') {
-                try {
-                  const img = await loadImageAsync(anno.dataUrl);
-                  context.drawImage(img, lx, ly, scaledW, scaledH);
-                } catch (err) { console.error("画像描画エラー", err); }
-              } else {
-                if (anno.fillColor !== 'transparent') {
-                  context.fillStyle = anno.fillColor;
-                  context.fillRect(lx, ly, scaledW, scaledH);
-                }
-                if (anno.strokeWidth > 0 && anno.strokeColor !== 'transparent') {
-                  context.strokeStyle = anno.strokeColor;
-                  context.lineWidth = anno.strokeWidth * exportScale;
-                  const offset = context.lineWidth / 2;
-                  context.strokeRect(lx + offset, ly + offset, scaledW - (offset*2), scaledH - (offset*2));
-                }
-              }
-              context.restore();
-
-            } else if (anno.type === 'draw') {
-              context.save();
-              context.strokeStyle = anno.color;
-              context.lineWidth = anno.strokeWidth * exportScale;
-              context.lineCap = 'round';
-              context.lineJoin = 'round';
-              context.beginPath();
-              anno.points.forEach((p, idx) => {
-                const px = (anno.x + p.x) * exportScale;
-                const py = (anno.y + p.y) * exportScale;
-                if (idx === 0) context.moveTo(px, py); else context.lineTo(px, py);
-              });
-              context.stroke();
-              context.restore();
-            }
-          }
+          await drawAnnotationsOnCanvas(context, state.annotations.filter(a => a.page === i), exportScale);
 
           const imgData = canvas.toDataURL('image/jpeg', 0.95);
           const pdfWidth = viewport.width / exportScale * 0.75; 
