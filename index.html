@@ -400,6 +400,13 @@
                 </label>
                 <textarea id="prop-text" class="w-full border border-slate-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 min-h-[80px] bg-slate-50 focus:bg-white transition-colors"></textarea>
               </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-500 mb-1.5">文字の向き</label>
+                <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-lg">
+                  <button type="button" id="prop-dir-h" class="text-dir-btn py-1.5 rounded-md text-xs font-bold transition-colors">横書き</button>
+                  <button type="button" id="prop-dir-v" class="text-dir-btn py-1.5 rounded-md text-xs font-bold transition-colors">縦書き</button>
+                </div>
+              </div>
               <div class="grid grid-cols-2 gap-4">
                 <div>
                   <label class="block text-xs font-semibold text-slate-500 mb-1.5">文字サイズ</label>
@@ -558,6 +565,17 @@
             <span id="page-info" class="text-sm font-bold w-16 text-center text-white">1 / 1</span>
             <button id="next-btn" class="p-2 hover:bg-white/15 text-slate-200 hover:text-white rounded-full disabled:opacity-30 transition-colors">
               <i data-lucide="chevron-right" class="w-5 h-5"></i>
+            </button>
+          </div>
+          <div class="w-px h-6 bg-white/20"></div>
+          <!-- 表示中のページを回転 -->
+          <div class="flex items-center gap-1">
+            <button id="page-rotl-btn" title="表示中のページを左に90°回転" class="p-2 hover:bg-white/15 text-slate-200 hover:text-white rounded-full transition-colors">
+              <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+            </button>
+            <span class="text-xs font-bold text-slate-300">回転</span>
+            <button id="page-rotr-btn" title="表示中のページを右に90°回転" class="p-2 hover:bg-white/15 text-slate-200 hover:text-white rounded-full transition-colors">
+              <i data-lucide="rotate-cw" class="w-5 h-5"></i>
             </button>
           </div>
           <div class="w-px h-6 bg-white/20"></div>
@@ -1222,7 +1240,9 @@
       drawing: null,         // 描いている途中の線 { page, points:[{x,y}], svg, poly }
       drawHistory: [],       // Ctrl+Z で取り消すための、描いた線の id
       penColor: '#ffffff',   // 初期値は白（細かいものを塗りつぶして消す用途）
-      penWidth: 10
+      penWidth: 10,
+      pageRot: {},           // ページごとの追加回転（ページ番号 → 0/90/180/270、右回り）
+      textVertical: false    // 次に追加するテキストを縦書きにするか（最後に選んだ向きを使う）
     };
 
     const els = {
@@ -1247,6 +1267,10 @@
       propColor: document.getElementById('prop-color'),
       propFontFamily: document.getElementById('prop-font-family'),
       propBgColor: document.getElementById('prop-bg-color'),
+      propDirH: document.getElementById('prop-dir-h'),
+      propDirV: document.getElementById('prop-dir-v'),
+      pageRotLBtn: document.getElementById('page-rotl-btn'),
+      pageRotRBtn: document.getElementById('page-rotr-btn'),
 
       propGroupSize: document.getElementById('prop-group-size'),
       propWidth: document.getElementById('prop-width'),
@@ -1290,12 +1314,22 @@
     };
 
     // 未保存の編集があるかは、最後に保存（または読込）した時点の内容と比べて判定する
-    let editorSavedSnapshot = '[]';
+    // （追記に加えて、ページの回転も比べる）
+    function editorStateKey() {
+      return JSON.stringify(state.annotations) + '|' + JSON.stringify(normalizedPageRot(state.pageRot));
+    }
+    // 回転0のページは記録から外して比べる
+    function normalizedPageRot(rot) {
+      const out = {};
+      Object.keys(rot || {}).forEach(k => { if (rot[k]) out[k] = rot[k]; });
+      return out;
+    }
+    let editorSavedSnapshot = '';
     function markEditorSaved() {
-      editorSavedSnapshot = JSON.stringify(state.annotations);
+      editorSavedSnapshot = editorStateKey();
     }
     function hasUnsavedEdits() {
-      return state.pdfDoc !== null && JSON.stringify(state.annotations) !== editorSavedSnapshot;
+      return state.pdfDoc !== null && editorStateKey() !== editorSavedSnapshot;
     }
 
     // タブを閉じる・再読み込みする前に、未保存の編集があれば確認を出す
@@ -1331,6 +1365,7 @@
         state.scale = 1.6;          // 開いたときの表示倍率は160%
         state.nameCounters = {};
         state.annotations = [];
+        state.pageRot = {};
         state.selectedId = null;
         state.drawHistory = [];
         setDrawMode(null);
@@ -1412,6 +1447,11 @@
       }
     });
 
+    // 画面表示・保存に使うページの向き（PDFにもともとある回転＋この画面で回転した分）
+    function editorPageRotation(page, pageNum) {
+      return (((page.rotate || 0) + (state.pageRot[pageNum] || 0)) % 360 + 360) % 360;
+    }
+
     async function renderAllPages() {
       if (!state.pdfDoc) return;
       els.pdfPagesContainer.innerHTML = '';
@@ -1441,8 +1481,9 @@
     async function renderSinglePage(pageNum) {
       const page = await state.pdfDoc.getPage(pageNum);
       const pixelRatio = window.devicePixelRatio || 1;
-      const viewport = page.getViewport({ scale: state.scale * pixelRatio });
-      const displayViewport = page.getViewport({ scale: state.scale });
+      const rotation = editorPageRotation(page, pageNum);
+      const viewport = page.getViewport({ scale: state.scale * pixelRatio, rotation });
+      const displayViewport = page.getViewport({ scale: state.scale, rotation });
       
       const canvas = document.getElementById(`pdf-canvas-${pageNum}`);
       const wrapper = document.getElementById(`page-wrapper-${pageNum}`);
@@ -1560,6 +1601,7 @@
           els.propColor.value = anno.color;
           els.propFontFamily.value = anno.fontFamily || 'sans-serif';
           els.propBgColor.value = anno.bgColor;
+          updateTextDirButtons(!!anno.vertical);
         } else if (anno.type === 'image') {
           els.propWidth.value = Math.round(anno.width);
           els.propHeight.value = Math.round(anno.height);
@@ -1598,6 +1640,13 @@
       }
     }
 
+    // 「横書き／縦書き」ボタンの選択状態を表示する
+    function updateTextDirButtons(vertical) {
+      [[els.propDirH, !vertical], [els.propDirV, vertical]].forEach(([btn, on]) => {
+        btn.className = `text-dir-btn py-1.5 rounded-md text-xs font-bold transition-colors ${on ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`;
+      });
+    }
+
     function renderAnnotationsForPage(pageNum) {
       const container = document.getElementById(`annotations-container-${pageNum}`);
       if (!container) return;
@@ -1617,28 +1666,49 @@
           div.style.color = anno.color;
           div.style.backgroundColor = anno.bgColor;
           div.classList.add('annotation-content-text');
+          if (anno.vertical) {
+            // 縦書き：右の行から左へ。英数字も縦向きに立てて並べる（保存時の描き方と揃える）
+            div.style.writingMode = 'vertical-rl';
+            div.style.textOrientation = 'upright';
+          }
 
           if (state.editingId === anno.id) {
             const textarea = document.createElement('textarea');
             textarea.className = 'annotation-textarea';
             textarea.value = anno.text;
-            textarea.style.minHeight = `${anno.fontSize * state.scale * 1.5}px`;
             textarea.style.overflow = 'hidden';
             textarea.style.fontFamily = anno.fontFamily || 'sans-serif';
+            const fitTextarea = () => {
+              if (anno.vertical) {
+                // 縦書き：高さは一番長い行の文字数、幅は行数に合わせる
+                const maxLen = Math.max(1, ...textarea.value.split('\n').map(l => Array.from(l).length));
+                textarea.style.height = `${Math.max(100, (maxLen + 1) * anno.fontSize * state.scale)}px`;
+                textarea.style.width = 'auto';
+                textarea.style.width = `${textarea.scrollWidth}px`;
+              } else {
+                textarea.style.height = 'auto';
+                textarea.style.height = `${textarea.scrollHeight}px`;
+              }
+            };
+            if (anno.vertical) {
+              textarea.style.writingMode = 'vertical-rl';
+              textarea.style.textOrientation = 'upright';
+              textarea.style.minWidth = `${anno.fontSize * state.scale * 1.5}px`;
+            } else {
+              textarea.style.minHeight = `${anno.fontSize * state.scale * 1.5}px`;
+            }
             textarea.addEventListener('input', (e) => {
               anno.text = e.target.value;
-              textarea.style.height = 'auto';
-              textarea.style.height = `${textarea.scrollHeight}px`;
+              fitTextarea();
               if (state.selectedId === anno.id) els.propText.value = anno.text;
             });
             textarea.addEventListener('blur', () => { state.editingId = null; renderAnnotationsForPage(pageNum); scheduleCheckpoint(); });
             div.appendChild(textarea);
-            
+
             setTimeout(() => {
               textarea.focus();
               textarea.select();
-              textarea.style.height = 'auto';
-              textarea.style.height = `${textarea.scrollHeight}px`;
+              fitTextarea();
             }, 0);
           } else {
             div.textContent = anno.text;
@@ -1850,7 +1920,8 @@
       const newAnno = {
         id: Date.now().toString(), type: 'text', page: pos.page,
         text: "テキストを入力", x: pos.x, y: pos.y, 
-        fontSize: 16, color: "#000000", fontFamily: "sans-serif", bgColor: "transparent"
+        fontSize: 16, color: "#000000", fontFamily: "sans-serif", bgColor: "transparent",
+        vertical: state.textVertical
       };
       
       const prevId = state.selectedId;
@@ -1963,7 +2034,66 @@
     els.propColor.addEventListener('input', (e) => updateAnnoProperty('color', e.target.value));
     els.propFontFamily.addEventListener('change', (e) => updateAnnoProperty('fontFamily', e.target.value));
     els.propBgColor.addEventListener('change', (e) => updateAnnoProperty('bgColor', e.target.value));
-    
+
+    // 文字の向き（横書き／縦書き）。選んだ向きは次に追加するテキストにも使う
+    function setTextDirection(vertical) {
+      state.textVertical = vertical;
+      updateAnnoProperty('vertical', vertical);
+      updateTextDirButtons(vertical);
+    }
+    els.propDirH.addEventListener('click', () => setTextDirection(false));
+    els.propDirV.addEventListener('click', () => setTextDirection(true));
+
+    // ==========================================
+    // ページの回転（表示中のページを90°ずつ）
+    // 追記はページと一緒に動かす：図形・画像・線は向きも回し、文字は位置だけ動かして向きはそのまま
+    // ==========================================
+    async function rotateEditorPage(pageNum, delta) {
+      if (!state.pdfDoc || state.isExporting) return;
+      // 文字の入力中なら確定してから回す
+      if (state.editingId) {
+        state.editingId = null;
+        renderAnnotationsForPage(pageNum);
+      }
+      checkpoint(); // 回転前のまだ記録していない変更を先に記録する
+
+      const page = await state.pdfDoc.getPage(pageNum);
+      const base = page.getViewport({ scale: 1, rotation: editorPageRotation(page, pageNum) });
+      const W = base.width, H = base.height;
+      const cw = delta > 0; // 右回り
+      // 回転前のページ上の点 → 回転後のページ上の点
+      const mapPt = (x, y) => cw ? { x: H - y, y: x } : { x: y, y: W - x };
+
+      state.annotations.filter(a => a.page === pageNum).forEach(a => {
+        if (a.type === 'draw') {
+          setDrawPoints(a, a.points.map(q => mapPt(a.x + q.x, a.y + q.y)));
+        } else if (a.type === 'image' || a.type === 'shape') {
+          const c = mapPt(a.x + a.width / 2, a.y + a.height / 2);
+          a.x = c.x - a.width / 2;
+          a.y = c.y - a.height / 2;
+          let r = (a.rotation || 0) + (cw ? 90 : -90);
+          if (r > 180) r -= 360;
+          if (r <= -180) r += 360;
+          a.rotation = r;
+        } else if (a.type === 'text') {
+          // 文字の枠の大きさは画面上の表示から測る
+          const el = document.querySelector(`#annotations-container-${pageNum} [data-anno-id="${a.id}"]`);
+          const w = el ? el.offsetWidth / state.scale : a.fontSize * 4;
+          const h = el ? el.offsetHeight / state.scale : a.fontSize * 1.2;
+          const c = mapPt(a.x + w / 2, a.y + h / 2);
+          a.x = c.x - w / 2;
+          a.y = c.y - h / 2;
+        }
+      });
+
+      state.pageRot[pageNum] = (((state.pageRot[pageNum] || 0) + (cw ? 90 : 270)) % 360);
+      checkpoint();
+      updateUI();
+      await renderSinglePage(pageNum);
+    }
+    els.pageRotLBtn.addEventListener('click', () => rotateEditorPage(state.currentScrollPage || 1, -1));
+    els.pageRotRBtn.addEventListener('click', () => rotateEditorPage(state.currentScrollPage || 1, 1));
+
     els.propWidth.addEventListener('input', (e) => updateAnnoProperty('width', Number(e.target.value)));
     els.propHeight.addEventListener('input', (e) => updateAnnoProperty('height', Number(e.target.value)));
 
@@ -2383,6 +2513,12 @@
         return c;
       });
     }
+    // 履歴に残す写し：追記の一覧に、ページの回転状態も添えておく
+    function takeSnap() {
+      const s = cloneAnnos(state.annotations);
+      s.pageRot = Object.assign({}, state.pageRot);
+      return s;
+    }
     // 比較用の文字列（画像データ本体は長いので長さと末尾だけで比べる）
     function annoKey(a) {
       return JSON.stringify(a, (k, v) => (k === 'dataUrl' && typeof v === 'string') ? `${v.length}:${v.slice(-48)}` : v);
@@ -2398,6 +2534,7 @@
       const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
       const changed = [...keys].filter(k => annoKey({ v: before[k] }) !== annoKey({ v: after[k] }));
       if (changed.includes('text')) return '文字を編集';
+      if (changed.includes('vertical')) return '文字の向きを変更';
       if (changed.includes('rotation')) return '回転';
       if (after.type === 'draw' && changed.includes('points')) return '形を変更';
       if (changed.every(k => k === 'x' || k === 'y')) return '移動';
@@ -2407,7 +2544,7 @@
     }
 
     function resetHistory() {
-      editHistory.snaps = [cloneAnnos(state.annotations)];
+      editHistory.snaps = [takeSnap()];
       editHistory.entries = [];
       editHistory.index = 0;
       renderHistoryList();
@@ -2439,25 +2576,38 @@
       if (changes.length === 0 && prev.map(a => a.id).join(',') !== state.annotations.map(a => a.id).join(',')) {
         changes.push({ kind: 'change', action: '重なり順を変更', anno: state.annotations[0] });
       }
-      if (changes.length === 0) return;
+      // ページの回転が変わったか
+      const prevRot = normalizedPageRot(prev.pageRot);
+      const curRot = normalizedPageRot(state.pageRot);
+      const rotPages = [...new Set([...Object.keys(prevRot), ...Object.keys(curRot)])]
+        .filter(k => prevRot[k] !== curRot[k]).map(Number);
+      if (changes.length === 0 && rotPages.length === 0) return;
 
-      const main = changes[0];
-      const entry = {
-        kind: main.kind,
-        id: main.anno.id,
-        page: main.anno.page,
-        typeName: annoTypeName(main.anno),
-        action: main.action,
-        snippet: main.anno.type === 'text' ? String(main.anno.text || '').replace(/\s+/g, ' ').slice(0, 14) : '',
-        extra: changes.length - 1,
-        time: new Date()
-      };
+      let entry;
+      if (rotPages.length > 0) {
+        entry = {
+          kind: 'page', id: null, page: rotPages[0], typeName: 'ページ',
+          action: 'ページを回転', snippet: '', extra: changes.length, time: new Date()
+        };
+      } else {
+        const main = changes[0];
+        entry = {
+          kind: main.kind,
+          id: main.anno.id,
+          page: main.anno.page,
+          typeName: annoTypeName(main.anno),
+          action: main.action,
+          snippet: main.anno.type === 'text' ? String(main.anno.text || '').replace(/\s+/g, ' ').slice(0, 14) : '',
+          extra: changes.length - 1,
+          time: new Date()
+        };
+      }
 
       // 「戻す」をした後に新しい変更をしたら、やり直し分の履歴は捨てる
       editHistory.snaps.length = editHistory.index + 1;
       editHistory.entries.length = editHistory.index;
       editHistory.entries.push(entry);
-      editHistory.snaps.push(cloneAnnos(state.annotations));
+      editHistory.snaps.push(takeSnap());
       editHistory.index++;
       if (editHistory.entries.length > HISTORY_MAX) {
         editHistory.entries.shift();
@@ -2479,7 +2629,11 @@
 
     function restoreHistory(index) {
       editHistory.index = index;
-      state.annotations = cloneAnnos(editHistory.snaps[index]);
+      const snap = editHistory.snaps[index];
+      state.annotations = cloneAnnos(snap);
+      // ページの回転も、その時点の状態に戻す
+      const oldRot = state.pageRot;
+      state.pageRot = Object.assign({}, snap.pageRot || {});
       state.editingId = null;
       state.draggingId = null;
       state.resizingId = null;
@@ -2487,7 +2641,10 @@
       state.drawEdit = null;
       if (state.selectedId && !state.annotations.some(a => a.id === state.selectedId)) state.selectedId = null;
       updateUI();
-      for (let p = 1; p <= state.numPages; p++) renderAnnotationsForPage(p);
+      for (let p = 1; p <= state.numPages; p++) {
+        if ((oldRot[p] || 0) !== (state.pageRot[p] || 0)) renderSinglePage(p); // 描き直し後に追記も表示される
+        else renderAnnotationsForPage(p);
+      }
       renderHistoryList();
     }
 
@@ -2496,13 +2653,23 @@
       if (editHistory.index === 0) return;
       const entry = editHistory.entries[editHistory.index - 1];
       restoreHistory(editHistory.index - 1);
-      if (entry) selectAnnotationById(entry.id, { quiet: true });
+      showHistoryTarget(entry);
+    }
+    // 戻す／進むで変わった場所を表示する（ページの回転ならそのページへ移動）
+    function showHistoryTarget(entry) {
+      if (!entry) return;
+      if (entry.kind === 'page') {
+        const w = document.getElementById(`page-wrapper-${entry.page}`);
+        if (w) w.scrollIntoView({ behavior: 'auto', block: 'center' });
+      } else {
+        selectAnnotationById(entry.id, { quiet: true });
+      }
     }
     function redoEdit() {
       if (editHistory.index >= editHistory.snaps.length - 1) return;
       const entry = editHistory.entries[editHistory.index];
       restoreHistory(editHistory.index + 1);
-      if (entry) selectAnnotationById(entry.id, { quiet: true });
+      showHistoryTarget(entry);
     }
 
     // 指定した要素を選択して、画面に表示する（履歴のクリック・戻す／進むの後）
@@ -2731,13 +2898,55 @@
       img.src = src;
     });
 
+    // 縦書きで90°回して描く文字（長音・ダッシュ・括弧など）と、右上に寄せる句読点
+    const VERT_ROTATE_CHARS = new Set(Array.from('ー－—―‐-~〜～…‥（）()「」『』【】〔〕［］[]｛｝{}＜＞<>〈〉《》：:＝=→←'));
+    const VERT_SHIFT_CHARS = new Set(Array.from('、。，．,.'));
+    // 縦書きの文字を描く（右の行から左へ、1文字ずつ上から下へ）
+    function drawVerticalText(context, anno, x, y, scale) {
+      const fs = anno.fontSize * scale;
+      const lh = fs * 1.2;                     // 行の幅（画面の line-height: 1.2 と同じ）
+      const pad = (2 / state.scale) * scale;   // 画面の余白 2px 分
+      const cols = String(anno.text).split('\n');
+      const maxLen = Math.max(1, ...cols.map(c => Array.from(c).length));
+      if (anno.bgColor && anno.bgColor !== 'transparent') {
+        context.fillStyle = anno.bgColor;
+        context.fillRect(x, y, cols.length * lh + pad * 2, maxLen * fs + pad * 2);
+      }
+      context.save();
+      context.font = `${fs}px ${anno.fontFamily || 'sans-serif'}`;
+      context.fillStyle = anno.color;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      cols.forEach((col, i) => {
+        const cx = x + pad + (cols.length - 1 - i) * lh + lh / 2;
+        Array.from(col).forEach((ch, j) => {
+          const cy = y + pad + j * fs + fs / 2;
+          if (VERT_ROTATE_CHARS.has(ch)) {
+            context.save();
+            context.translate(cx, cy);
+            context.rotate(Math.PI / 2);
+            context.fillText(ch, 0, 0);
+            context.restore();
+          } else if (VERT_SHIFT_CHARS.has(ch)) {
+            context.fillText(ch, cx + fs * 0.5, cy - fs * 0.5);
+          } else {
+            context.fillText(ch, cx, cy);
+          }
+        });
+      });
+      context.restore();
+    }
+
     // 追記（文字・図形・画像・手書き）をキャンバスに描く。scale は表示倍率1のときの1単位あたりのピクセル数
     async function drawAnnotationsOnCanvas(context, pageAnnos, scale) {
       for (const anno of pageAnnos) {
         const scaledX = anno.x * scale;
         const scaledY = anno.y * scale;
 
-        if (anno.type === 'text') {
+        if (anno.type === 'text' && anno.vertical) {
+          drawVerticalText(context, anno, scaledX, scaledY, scale);
+
+        } else if (anno.type === 'text') {
           const scaledFontSize = anno.fontSize * scale;
           const fontFamily = anno.fontFamily || 'sans-serif';
           context.font = `${scaledFontSize}px ${fontFamily}`;
@@ -2824,14 +3033,19 @@
       const rasterPages = [];
       for (let i = 1; i <= state.numPages; i++) {
         const pageAnnos = state.annotations.filter(a => a.page === i);
-        if (pageAnnos.length === 0 && !hidesContent) continue; // 追記のないページは元のまま
-
         const page = await state.pdfDoc.getPage(i);
-        const base = page.getViewport({ scale: 1 }); // 画面表示と同じ向き・大きさ
+        const totalRot = editorPageRotation(page, i);
+        // この画面で回転したページは、保存するPDFでも同じ向きにする
+        if (!hidesContent && (state.pageRot[i] || 0) !== 0) {
+          outPages[i - 1].setRotation(PDFLib.degrees(totalRot));
+        }
+        if (pageAnnos.length === 0 && !hidesContent) continue; // 追記のないページは元のまま（回転のみ反映）
+
+        const base = page.getViewport({ scale: 1, rotation: totalRot }); // 画面表示と同じ向き・大きさ
 
         if (hidesContent) {
           const scale = Math.min(RASTER_SCALE, Math.sqrt(RASTER_MAX_PIXELS / (base.width * base.height)));
-          const viewport = page.getViewport({ scale });
+          const viewport = page.getViewport({ scale, rotation: totalRot });
           const canvas = document.createElement('canvas');
           canvas.width = Math.ceil(viewport.width);
           canvas.height = Math.ceil(viewport.height);
@@ -2860,7 +3074,7 @@
         await drawAnnotationsOnCanvas(shown.getContext('2d'), pageAnnos, scale);
 
         // ページに回転指定がある場合は、回転前の向きに戻してから重ねる
-        const rot = ((page.rotate % 360) + 360) % 360;
+        const rot = totalRot;
         let flat = shown;
         if (rot !== 0) {
           const swap = rot === 90 || rot === 270;
@@ -2920,7 +3134,7 @@
 
         for (let i = 1; i <= state.numPages; i++) {
           const page = await state.pdfDoc.getPage(i);
-          const viewport = page.getViewport({ scale: exportScale });
+          const viewport = page.getViewport({ scale: exportScale, rotation: editorPageRotation(page, i) });
           const canvas = document.createElement('canvas');
           const context = canvas.getContext('2d');
           canvas.height = viewport.height;
@@ -3065,6 +3279,11 @@
             ` : ''}
 
             <div class="absolute bottom-2 right-2 flex flex-col items-end gap-1 pointer-events-none">
+              ${fileItem.rotations[fileItem.currentThumbPage] ? `
+                <div class="bg-amber-500/90 backdrop-blur-sm text-white text-[10px] px-2 py-0.5 rounded shadow-sm font-bold">
+                  回転 ${fileItem.rotations[fileItem.currentThumbPage]}°
+                </div>
+              ` : ''}
               ${activePages.length < fileItem.totalPages && activePages.length > 0 ? `
                 <div class="bg-blue-600/90 backdrop-blur-sm text-white text-[10px] px-2 py-0.5 rounded shadow-sm font-bold animate-in fade-in zoom-in">
                   抽出: ${activePages.length} ページ
@@ -3090,6 +3309,30 @@
               結合するページ範囲
             </label>
             <input type="text" data-index="${index}" class="page-range-input w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 bg-slate-50 focus:bg-white transition-all placeholder-slate-400 font-medium" placeholder="全ページ (1-${fileItem.totalPages})" value="${fileItem.pageRange}" />
+          </div>
+
+          <div class="mt-3 px-0.5">
+            <label class="text-[11px] font-bold text-slate-500 mb-1.5 block">ページの回転</label>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-1 py-0.5">
+                <button data-action="rot-page-l" data-index="${index}" class="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors disabled:opacity-30" title="表示中のページを左に90°回転" ${activePages.length === 0 ? 'disabled' : ''}>
+                  <i data-lucide="rotate-ccw" class="w-4 h-4 pointer-events-none"></i>
+                </button>
+                <span class="text-[11px] font-bold text-slate-600">このページ</span>
+                <button data-action="rot-page-r" data-index="${index}" class="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors disabled:opacity-30" title="表示中のページを右に90°回転" ${activePages.length === 0 ? 'disabled' : ''}>
+                  <i data-lucide="rotate-cw" class="w-4 h-4 pointer-events-none"></i>
+                </button>
+              </div>
+              <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-1 py-0.5">
+                <button data-action="rot-all-l" data-index="${index}" class="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors" title="このファイルの全ページを左に90°回転">
+                  <i data-lucide="rotate-ccw" class="w-4 h-4 pointer-events-none"></i>
+                </button>
+                <span class="text-[11px] font-bold text-slate-600">全ページ</span>
+                <button data-action="rot-all-r" data-index="${index}" class="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors" title="このファイルの全ページを右に90°回転">
+                  <i data-lucide="rotate-cw" class="w-4 h-4 pointer-events-none"></i>
+                </button>
+              </div>
+            </div>
           </div>
 
           <div class="flex items-center justify-center mt-3 pt-3 border-t border-slate-100 gap-1">
@@ -3184,16 +3427,18 @@
     // サムネイルは「表示幅 × 画面の解像度」で描画し、高解像度ディスプレイでも文字がぼやけないようにする
     const MERGER_THUMB_CSS_WIDTH = 760; // 「大」表示（2列）のカード幅に合わせる
     const MERGER_THUMB_MAX_PX = 4096;
-    async function renderMergerThumb(pdf, pageNum) {
+    // extraRot：この画面で回転した角度（右回り 0/90/180/270）。回転後の向きでサムネイルを作る
+    async function renderMergerThumb(pdf, pageNum, extraRot = 0) {
       const page = await pdf.getPage(pageNum);
-      const baseViewport = page.getViewport({ scale: 1.0 });
+      const rotation = (((page.rotate || 0) + extraRot) % 360 + 360) % 360;
+      const baseViewport = page.getViewport({ scale: 1.0, rotation });
       const pixelRatio = Math.min(window.devicePixelRatio || 1, 3);
       // レシートのような極端に縦長・横長のページで巨大な画像にならないよう上限を設ける
       const scale = Math.min(
         (MERGER_THUMB_CSS_WIDTH * pixelRatio) / baseViewport.width,
         MERGER_THUMB_MAX_PX / Math.max(baseViewport.width, baseViewport.height)
       );
-      const viewport = page.getViewport({ scale });
+      const viewport = page.getViewport({ scale, rotation });
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(viewport.width);
       canvas.height = Math.round(viewport.height);
@@ -3234,7 +3479,8 @@
             currentThumbPage: 1,
             thumbUrl: thumb.url,
             thumbAspect: thumb.aspect,
-            pageRange: ''
+            pageRange: '',
+            rotations: {}   // ページ番号（1から）→ 追加で回転する角度（右回り）
           });
         } catch(e) { console.error(e); }
       }
@@ -3348,7 +3594,7 @@
           cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',
           cMapPacked: true
         }).promise;
-        const thumb = await renderMergerThumb(pdf, fileItem.currentThumbPage);
+        const thumb = await renderMergerThumb(pdf, fileItem.currentThumbPage, fileItem.rotations[fileItem.currentThumbPage] || 0);
 
         URL.revokeObjectURL(fileItem.thumbUrl);
         fileItem.thumbUrl = thumb.url;
@@ -3400,6 +3646,19 @@
           fileItem.currentThumbPage = activePages[currentActiveIdx + 1];
           await updateMergerThumb(index);
         }
+      } else if (action && action.startsWith('rot-')) {
+        // ページの回転（このページ／全ページ、左右90°）
+        e.preventDefault();
+        const fileItem = mergerFiles[index];
+        if (!fileItem) return;
+        const delta = action.endsWith('-r') ? 90 : 270;
+        const turn = (p) => { fileItem.rotations[p] = ((fileItem.rotations[p] || 0) + delta) % 360; };
+        if (action.startsWith('rot-page')) {
+          turn(fileItem.currentThumbPage);
+        } else {
+          for (let p = 1; p <= fileItem.totalPages; p++) turn(p);
+        }
+        await updateMergerThumb(index);
       }
     });
 
@@ -3481,7 +3740,15 @@
           
           if (indicesToCopy.length > 0) {
             const copiedPages = await mergedPdf.copyPages(pdf, indicesToCopy);
-            copiedPages.forEach((page) => mergedPdf.addPage(page));
+            copiedPages.forEach((page, k) => {
+              // 画面で回転したページは、もとの回転に足して保存する
+              const extra = (fileItem.rotations || {})[indicesToCopy[k] + 1] || 0;
+              if (extra) {
+                const cur = page.getRotation().angle || 0;
+                page.setRotation(window.PDFLib.degrees((((cur + extra) % 360) + 360) % 360));
+              }
+              mergedPdf.addPage(page);
+            });
           }
         }
 
