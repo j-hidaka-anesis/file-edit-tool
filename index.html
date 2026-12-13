@@ -4338,7 +4338,7 @@
         const doneSoFar = converterFiles.filter(f => f.status === 'done' || f.status === 'error').length;
         convEls.startLabel.textContent = `変換中... (${doneSoFar}/${converterFiles.length})`;
       } else {
-        convEls.startLabel.textContent = pendingCount > 0 ? `変換する (${pendingCount}件)` : '変換済み';
+        convEls.startLabel.textContent = pendingCount > 0 ? `全て変換する (${pendingCount}件)` : '変換済み';
       }
       convEls.startBtn.disabled = isConverting || pendingCount === 0;
       convEls.quality.disabled = isConverting;
@@ -4487,10 +4487,17 @@
 
       isConverting = false;
       updateConverterUI();
+
+      // 変換が終わったら、変換済みの画像を全部ZIPにまとめて自動で保存する
+      if (converterFiles.some(f => f.status === 'done')) {
+        await downloadConverterZip();
+      }
     };
 
     // ブラウザは直接フォルダを作れないため、フォルダ入りのZIPにまとめて保存する
-    convEls.downloadAllBtn.addEventListener('click', async () => {
+    convEls.downloadAllBtn.addEventListener('click', () => downloadConverterZip());
+
+    async function downloadConverterZip() {
       if (convEls.downloadAllBtn.disabled) return;
       if (!window.JSZip) { alert("ZIPライブラリが読み込まれていません。インターネット接続を確認してください。"); return; }
 
@@ -4532,7 +4539,7 @@
         convEls.downloadAllBtn.disabled = false;
         convEls.downloadAllLabel.textContent = 'まとめて保存 (ZIP)';
       }
-    });
+    }
 
     // ==========================================
     // 5. PDF画像抽出ツール (Extractor) のロジック
